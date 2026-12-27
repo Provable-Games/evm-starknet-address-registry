@@ -91,6 +91,12 @@ class ScopeTests(unittest.TestCase):
                          r"      github\.event\.pull_request\.user\.login != 'dependabot\[bot\]' &&\n"
                          r"      !github\.event\.pull_request\.draft\n"
                          r"    uses: Provable-Games/")
+        # Every mention of secrets, so inheriting them or passing a third one fails.
+        self.assertEqual(re.findall(r"(?m)^.*\bsecrets\b.*$", workflows["pr-review.yml"]), [
+            "    secrets:",
+            "      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}",
+            "      CODEX_AUTH_DOT_JSON: ${{ secrets.CODEX_AUTH_DOT_JSON }}",
+        ])
 
     def test_policy_edits_select_both_stacks_and_reject_invalid_roots(self):
         for scope in ["cairo", "sdk"]:
