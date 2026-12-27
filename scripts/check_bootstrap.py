@@ -1,13 +1,11 @@
 #!/usr/bin/env python3
-"""Check the committed toolchain projection and trusted review configuration."""
+"""Check the committed toolchain projection and workflow action pins."""
 
 import json
 from pathlib import Path
 import re
 import tomllib
 import urllib.parse
-
-from review_gate import load_config
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -145,10 +143,6 @@ def main():
             raise ValueError("Package requires an exact stable version")
         if not package["integrity"].startswith("sha512-"):
             raise ValueError("Package metadata requires SHA-512 integrity")
-    load_config(ROOT / ".github/review/agents.json")
-    runtime = json.loads((ROOT / ".github/review/runtime/package.json").read_text())
-    if runtime["dependencies"] != {"@openai/codex": "latest", "@anthropic-ai/claude-code": "latest"}:
-        raise ValueError("The review runtime must resolve both CLIs from the npm latest tags")
     for workflow in (ROOT / ".github/workflows").glob("*.yml"):
         for repository, sha in re.findall(r"uses: ([\w/-]+)@([\w.-]+)", workflow.read_text()):
             action = repository.removesuffix("/restore").removesuffix("/save")
@@ -158,7 +152,7 @@ def main():
     from setup_reference import validate_lock
     validate_lock(json.loads((ROOT / "scripts/reference/wheels.lock.json").read_text()), manifest,
                   (ROOT / "scripts/reference/requirements.lock").read_text())
-    print("Toolchain manifest, stack pins, version projection, and review configuration passed.")
+    print("Toolchain manifest, stack pins, and version projection passed.")
 
 
 if __name__ == "__main__":

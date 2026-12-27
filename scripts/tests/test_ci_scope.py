@@ -7,7 +7,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import ci_scope
-from review_gate import changed_paths
+from ci_scope import changed_paths
 
 CONFIG = json.loads((ci_scope.ROOT / ".github/ci/scopes.json").read_text())
 
@@ -41,7 +41,7 @@ class ScopeTests(unittest.TestCase):
                      "scripts/reference/test_oracle.py", "scripts/reference/wheels.lock.json"]:
             with self.subTest(path=path):
                 self.assertTrue(ci_scope.needs_cairo_validation([path]))
-        for path in ["packages/sdk/src/client.ts", "scripts/review_ci.py", "README.md",
+        for path in ["packages/sdk/src/client.ts", "scripts/check-sdk-package.ts", "README.md",
                      "AGENTS.md"]:
             with self.subTest(path=path):
                 self.assertFalse(ci_scope.needs_cairo_validation([path]))
@@ -68,9 +68,24 @@ class ScopeTests(unittest.TestCase):
             git("commit", "-m", "rename")
             head = git("rev-parse", "HEAD")
             paths = changed_paths(repo, base, head)
+            self.assertEqual(set(paths), {"contracts/old file.cairo", "archived.txt"})
             self.assertTrue(ci_scope.selected(paths, "cairo", CONFIG))
             with self.assertRaises(subprocess.CalledProcessError):
                 changed_paths(repo, "f" * 40, head)
+            with self.assertRaises(ValueError):
+                changed_paths(repo, "main", head)
+
+    def test_reviews_and_secrets_stay_out_of_reach_of_forks(self):
+        workflows = {path.name: path.read_text()
+                     for path in (ci_scope.ROOT / ".github/workflows").glob("*.yml")}
+        for name, workflow in workflows.items():
+            with self.subTest(workflow=name):
+                for event in ["pull_request_target", "issue_comment", "workflow_run"]:
+                    self.assertNotRegex(workflow, rf"(?m)^  {event}:")
+                if name != "pr-review.yml":
+                    self.assertNotIn("secrets.", workflow)
+        self.assertIn("github.event.pull_request.head.repo.full_name == github.repository &&",
+                      workflows["pr-review.yml"])
 
     def test_policy_edits_select_both_stacks_and_reject_invalid_roots(self):
         for scope in ["cairo", "sdk"]:
