@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.0.0
+
+Supports the simplified registry only; use 1.0.0 for the earlier deployments.
+
+- One signed message, `LinkStarknetAccount`, under a fixed EIP-712 name and version
+  with the registry address as the salt. It names no Ethereum chain, so signing no
+  longer depends on the wallet's network.
+- Linking replaces an earlier link. `prepareMove`, `prepareRevoke`, and
+  `invalidatePendingIncoming` are gone.
+- `getEthereumNonce` is now `getNonce` and returns a u64. Recipient nonces, reverse
+  listing, `compareLinkedAddresses`, `getSigningDomain`, and `getVersion` are gone.
+- `TrustedDeployment` no longer has an Ethereum chain, label, or protocol revision.
+
 ## 1.0.0
 
 Initial public package release.

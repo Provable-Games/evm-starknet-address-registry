@@ -1,192 +1,6 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "production_functions": {
-    "contracts/src/eip712.cairo": [
-      {
-        "function": "contracts::eip712::conventional",
-        "security": true,
-        "mapped": true,
-        "tests": [
-          "contracts/tests/test_golden.cairo",
-          "contracts/tests/test_crypto_rejections.cairo"
-        ],
-        "outcomes": [
-          "Independent expected statement/salt/domain/struct/envelope/calldata/signature values match.",
-          "Changed signing fields, digest and limb order reject."
-        ]
-      },
-      {
-        "function": "contracts::eip712::hash_text",
-        "security": true,
-        "mapped": true,
-        "tests": [
-          "contracts/tests/test_golden.cairo",
-          "contracts/tests/test_crypto_rejections.cairo"
-        ],
-        "outcomes": [
-          "Independent expected statement/salt/domain/struct/envelope/calldata/signature values match.",
-          "Changed signing fields, digest and limb order reject."
-        ]
-      },
-      {
-        "function": "contracts::eip712::hash_words",
-        "security": true,
-        "mapped": true,
-        "tests": [
-          "contracts/tests/test_golden.cairo",
-          "contracts/tests/test_crypto_rejections.cairo"
-        ],
-        "outcomes": [
-          "Independent expected statement/salt/domain/struct/envelope/calldata/signature values match.",
-          "Changed signing fields, digest and limb order reject."
-        ]
-      },
-      {
-        "function": "contracts::eip712::account_word",
-        "security": true,
-        "mapped": true,
-        "tests": [
-          "contracts/tests/test_golden.cairo",
-          "contracts/tests/test_crypto_rejections.cairo"
-        ],
-        "outcomes": [
-          "Independent expected statement/salt/domain/struct/envelope/calldata/signature values match.",
-          "Changed signing fields, digest and limb order reject."
-        ]
-      },
-      {
-        "function": "contracts::eip712::ethereum_word",
-        "security": true,
-        "mapped": true,
-        "tests": [
-          "contracts/tests/test_golden.cairo",
-          "contracts/tests/test_crypto_rejections.cairo"
-        ],
-        "outcomes": [
-          "Independent expected statement/salt/domain/struct/envelope/calldata/signature values match.",
-          "Changed signing fields, digest and limb order reject."
-        ]
-      },
-      {
-        "function": "contracts::eip712::salt",
-        "security": true,
-        "mapped": true,
-        "tests": [
-          "contracts/tests/test_golden.cairo",
-          "contracts/tests/test_crypto_rejections.cairo"
-        ],
-        "outcomes": [
-          "Independent expected statement/salt/domain/struct/envelope/calldata/signature values match.",
-          "Changed signing fields, digest and limb order reject."
-        ]
-      },
-      {
-        "function": "contracts::eip712::domain",
-        "security": true,
-        "mapped": true,
-        "tests": [
-          "contracts/tests/test_golden.cairo",
-          "contracts/tests/test_crypto_rejections.cairo"
-        ],
-        "outcomes": [
-          "Independent expected statement/salt/domain/struct/envelope/calldata/signature values match.",
-          "Changed signing fields, digest and limb order reject."
-        ]
-      },
-      {
-        "function": "contracts::eip712::append_word",
-        "security": true,
-        "mapped": true,
-        "tests": [
-          "contracts/tests/test_golden.cairo",
-          "contracts/tests/test_crypto_rejections.cairo"
-        ],
-        "outcomes": [
-          "Independent expected statement/salt/domain/struct/envelope/calldata/signature values match.",
-          "Changed signing fields, digest and limb order reject."
-        ]
-      },
-      {
-        "function": "contracts::eip712::envelope",
-        "security": true,
-        "mapped": true,
-        "tests": [
-          "contracts/tests/test_golden.cairo",
-          "contracts/tests/test_crypto_rejections.cairo"
-        ],
-        "outcomes": [
-          "Independent expected statement/salt/domain/struct/envelope/calldata/signature values match.",
-          "Changed signing fields, digest and limb order reject."
-        ]
-      },
-      {
-        "function": "contracts::eip712::link_hash",
-        "security": true,
-        "mapped": true,
-        "tests": [
-          "contracts/tests/test_golden.cairo",
-          "contracts/tests/test_crypto_rejections.cairo"
-        ],
-        "outcomes": [
-          "Independent expected statement/salt/domain/struct/envelope/calldata/signature values match.",
-          "Changed signing fields, digest and limb order reject."
-        ]
-      },
-      {
-        "function": "contracts::eip712::move_hash",
-        "security": true,
-        "mapped": true,
-        "tests": [
-          "contracts/tests/test_golden.cairo",
-          "contracts/tests/test_crypto_rejections.cairo"
-        ],
-        "outcomes": [
-          "Independent expected statement/salt/domain/struct/envelope/calldata/signature values match.",
-          "Changed signing fields, digest and limb order reject."
-        ]
-      },
-      {
-        "function": "contracts::eip712::revoke_hash",
-        "security": true,
-        "mapped": true,
-        "tests": [
-          "contracts/tests/test_golden.cairo",
-          "contracts/tests/test_crypto_rejections.cairo"
-        ],
-        "outcomes": [
-          "Independent expected statement/salt/domain/struct/envelope/calldata/signature values match.",
-          "Changed signing fields, digest and limb order reject."
-        ]
-      }
-    ],
-    "contracts/src/labels.cairo": [
-      {
-        "function": "contracts::labels::validate",
-        "security": true,
-        "mapped": true,
-        "tests": [
-          "contracts/tests/test_constructor.cairo",
-          "contracts/tests/test_golden_execution.cairo"
-        ],
-        "outcomes": [
-          "Both permitted chain pairs and valid label boundaries succeed with exact seven discovery fixtures.",
-          "Invalid chain pairing and empty/long/non-ASCII/punctuation/space-position labels reject."
-        ]
-      },
-      {
-        "function": "contracts::labels::statements",
-        "security": true,
-        "mapped": true,
-        "tests": [
-          "contracts/tests/test_constructor.cairo",
-          "contracts/tests/test_golden_execution.cairo"
-        ],
-        "outcomes": [
-          "Both permitted chain pairs and valid label boundaries succeed with exact seven discovery fixtures.",
-          "Invalid chain pairing and empty/long/non-ASCII/punctuation/space-position labels reject."
-        ]
-      }
-    ],
     "contracts/src/registry.cairo": [
       {
         "function": "contracts::registry::EthereumAddressAssociationRegistry::constructor",
@@ -197,122 +11,8 @@
           "contracts/tests/test_golden_execution.cairo"
         ],
         "outcomes": [
-          "Both permitted chain pairs and valid label boundaries succeed with exact seven discovery fixtures.",
-          "Invalid chain pairing and empty/long/non-ASCII/punctuation/space-position labels reject."
-        ]
-      },
-      {
-        "function": "contracts::registry::EthereumAddressAssociationRegistry::Internal::check_signed",
-        "security": true,
-        "mapped": true,
-        "tests": [
-          "contracts/tests/test_registry.cairo",
-          "contracts/tests/test_golden_execution.cairo",
-          "contracts/tests/test_rejections.cairo",
-          "contracts/tests/test_races.cairo",
-          "contracts/tests/test_overflow.cairo"
-        ],
-        "outcomes": [
-          "Authorized transition and exact ordered events/nonces; sole/first/middle/last removal, swap index repair and unrelated wallet isolation.",
-          "Applicable caller/state/zero/deadline/nonce/replay/cancel race/overflow failures preserve snapshots and events."
-        ],
-        "fuzz_tests": [
-          "contracts/tests/test_model.cairo"
-        ]
-      },
-      {
-        "function": "contracts::registry::EthereumAddressAssociationRegistry::Internal::check_recipient",
-        "security": true,
-        "mapped": true,
-        "tests": [
-          "contracts/tests/test_registry.cairo",
-          "contracts/tests/test_golden_execution.cairo",
-          "contracts/tests/test_rejections.cairo",
-          "contracts/tests/test_races.cairo",
-          "contracts/tests/test_overflow.cairo"
-        ],
-        "outcomes": [
-          "Authorized transition and exact ordered events/nonces; sole/first/middle/last removal, swap index repair and unrelated wallet isolation.",
-          "Applicable caller/state/zero/deadline/nonce/replay/cancel race/overflow failures preserve snapshots and events."
-        ],
-        "fuzz_tests": [
-          "contracts/tests/test_model.cairo"
-        ]
-      },
-      {
-        "function": "contracts::registry::EthereumAddressAssociationRegistry::Internal::insert",
-        "security": true,
-        "mapped": true,
-        "tests": [
-          "contracts/tests/test_registry.cairo",
-          "contracts/tests/test_golden_execution.cairo",
-          "contracts/tests/test_rejections.cairo",
-          "contracts/tests/test_races.cairo",
-          "contracts/tests/test_overflow.cairo"
-        ],
-        "outcomes": [
-          "Authorized transition and exact ordered events/nonces; sole/first/middle/last removal, swap index repair and unrelated wallet isolation.",
-          "Applicable caller/state/zero/deadline/nonce/replay/cancel race/overflow failures preserve snapshots and events."
-        ],
-        "fuzz_tests": [
-          "contracts/tests/test_model.cairo"
-        ]
-      },
-      {
-        "function": "contracts::registry::EthereumAddressAssociationRegistry::Internal::remove",
-        "security": true,
-        "mapped": true,
-        "tests": [
-          "contracts/tests/test_registry.cairo",
-          "contracts/tests/test_golden_execution.cairo",
-          "contracts/tests/test_rejections.cairo",
-          "contracts/tests/test_races.cairo",
-          "contracts/tests/test_overflow.cairo"
-        ],
-        "outcomes": [
-          "Authorized transition and exact ordered events/nonces; sole/first/middle/last removal, swap index repair and unrelated wallet isolation.",
-          "Applicable caller/state/zero/deadline/nonce/replay/cancel race/overflow failures preserve snapshots and events."
-        ],
-        "fuzz_tests": [
-          "contracts/tests/test_model.cairo"
-        ]
-      },
-      {
-        "function": "contracts::registry::EthereumAddressAssociationRegistry::Internal::advance_ethereum",
-        "security": true,
-        "mapped": true,
-        "tests": [
-          "contracts/tests/test_registry.cairo",
-          "contracts/tests/test_golden_execution.cairo",
-          "contracts/tests/test_rejections.cairo",
-          "contracts/tests/test_races.cairo",
-          "contracts/tests/test_overflow.cairo"
-        ],
-        "outcomes": [
-          "Authorized transition and exact ordered events/nonces; sole/first/middle/last removal, swap index repair and unrelated wallet isolation.",
-          "Applicable caller/state/zero/deadline/nonce/replay/cancel race/overflow failures preserve snapshots and events."
-        ],
-        "fuzz_tests": [
-          "contracts/tests/test_model.cairo"
-        ]
-      },
-      {
-        "function": "contracts::registry::EthereumAddressAssociationRegistry::Internal::advance_recipient",
-        "security": true,
-        "mapped": true,
-        "tests": [
-          "contracts/tests/test_registry.cairo",
-          "contracts/tests/test_golden_execution.cairo",
-          "contracts/tests/test_rejections.cairo",
-          "contracts/tests/test_races.cairo",
-          "contracts/tests/test_overflow.cairo"
-        ],
-        "outcomes": [
-          "Authorized transition and exact ordered events/nonces; sole/first/middle/last removal, swap index repair and unrelated wallet isolation.",
-          "Applicable caller/state/zero/deadline/nonce/replay/cancel race/overflow failures preserve snapshots and events."
-        ],
-        "fuzz_tests": [
-          "contracts/tests/test_model.cairo"
+          "Mainnet and Sepolia deploy.",
+          "Any other chain rejects."
         ]
       },
       {
@@ -321,36 +21,18 @@
         "mapped": true,
         "tests": [
           "contracts/tests/test_registry.cairo",
-          "contracts/tests/test_golden_execution.cairo",
           "contracts/tests/test_rejections.cairo",
-          "contracts/tests/test_races.cairo",
-          "contracts/tests/test_overflow.cairo"
+          "contracts/tests/test_golden_execution.cairo"
         ],
         "outcomes": [
-          "Authorized transition and exact ordered events/nonces; sole/first/middle/last removal, swap index repair and unrelated wallet isolation.",
-          "Applicable caller/state/zero/deadline/nonce/replay/cancel race/overflow failures preserve snapshots and events."
+          "First link, replacement and relink to the same account set the account, advance the nonce and emit the exact events.",
+          "Expiry, replay, another caller, any changed signed value, malformed or high-s signatures and the keyless signer reject without state or events."
         ],
         "fuzz_tests": [
           "contracts/tests/test_model.cairo"
-        ]
-      },
-      {
-        "function": "contracts::registry::EthereumAddressAssociationRegistry::AddressRegistry::move",
-        "security": true,
-        "mapped": true,
-        "tests": [
-          "contracts/tests/test_registry.cairo",
-          "contracts/tests/test_golden_execution.cairo",
-          "contracts/tests/test_rejections.cairo",
-          "contracts/tests/test_races.cairo",
-          "contracts/tests/test_overflow.cairo"
         ],
-        "outcomes": [
-          "Authorized transition and exact ordered events/nonces; sole/first/middle/last removal, swap index repair and unrelated wallet isolation.",
-          "Applicable caller/state/zero/deadline/nonce/replay/cancel race/overflow failures preserve snapshots and events."
-        ],
-        "fuzz_tests": [
-          "contracts/tests/test_model.cairo"
+        "resource_tests": [
+          "contracts/tests/test_resources.cairo"
         ]
       },
       {
@@ -359,55 +41,18 @@
         "mapped": true,
         "tests": [
           "contracts/tests/test_registry.cairo",
-          "contracts/tests/test_golden_execution.cairo",
           "contracts/tests/test_rejections.cairo",
-          "contracts/tests/test_races.cairo",
-          "contracts/tests/test_overflow.cairo"
+          "contracts/tests/test_golden_execution.cairo"
         ],
         "outcomes": [
-          "Authorized transition and exact ordered events/nonces; sole/first/middle/last removal, swap index repair and unrelated wallet isolation.",
-          "Applicable caller/state/zero/deadline/nonce/replay/cancel race/overflow failures preserve snapshots and events."
+          "The linked account removes the link, keeps the nonce and emits the exact event.",
+          "Any other caller, the zero caller and an unlinked address reject."
         ],
         "fuzz_tests": [
           "contracts/tests/test_model.cairo"
-        ]
-      },
-      {
-        "function": "contracts::registry::EthereumAddressAssociationRegistry::AddressRegistry::revoke",
-        "security": true,
-        "mapped": true,
-        "tests": [
-          "contracts/tests/test_registry.cairo",
-          "contracts/tests/test_golden_execution.cairo",
-          "contracts/tests/test_rejections.cairo",
-          "contracts/tests/test_races.cairo",
-          "contracts/tests/test_overflow.cairo"
         ],
-        "outcomes": [
-          "Authorized transition and exact ordered events/nonces; sole/first/middle/last removal, swap index repair and unrelated wallet isolation.",
-          "Applicable caller/state/zero/deadline/nonce/replay/cancel race/overflow failures preserve snapshots and events."
-        ],
-        "fuzz_tests": [
-          "contracts/tests/test_model.cairo"
-        ]
-      },
-      {
-        "function": "contracts::registry::EthereumAddressAssociationRegistry::AddressRegistry::invalidate_pending_incoming",
-        "security": true,
-        "mapped": true,
-        "tests": [
-          "contracts/tests/test_registry.cairo",
-          "contracts/tests/test_golden_execution.cairo",
-          "contracts/tests/test_rejections.cairo",
-          "contracts/tests/test_races.cairo",
-          "contracts/tests/test_overflow.cairo"
-        ],
-        "outcomes": [
-          "Authorized transition and exact ordered events/nonces; sole/first/middle/last removal, swap index repair and unrelated wallet isolation.",
-          "Applicable caller/state/zero/deadline/nonce/replay/cancel race/overflow failures preserve snapshots and events."
-        ],
-        "fuzz_tests": [
-          "contracts/tests/test_model.cairo"
+        "resource_tests": [
+          "contracts/tests/test_resources.cairo"
         ]
       },
       {
@@ -416,13 +61,16 @@
         "mapped": true,
         "tests": [
           "contracts/tests/test_registry.cairo",
-          "contracts/tests/test_rejections.cairo"
+          "contracts/tests/test_golden_execution.cairo"
         ],
         "outcomes": [
-          "Zero/default and existing values; associated true/false; every wallet/account pair reconciled after each model operation."
+          "Returns the linked account, or zero when unlinked."
         ],
         "fuzz_tests": [
           "contracts/tests/test_model.cairo"
+        ],
+        "resource_tests": [
+          "contracts/tests/test_resources.cairo"
         ]
       },
       {
@@ -434,196 +82,159 @@
           "contracts/tests/test_rejections.cairo"
         ],
         "outcomes": [
-          "Zero/default and existing values; associated true/false; every wallet/account pair reconciled after each model operation."
+          "True only for the exact linked account, with one storage read.",
+          "The zero account is never associated."
         ],
         "fuzz_tests": [
           "contracts/tests/test_model.cairo"
-        ]
-      },
-      {
-        "function": "contracts::registry::EthereumAddressAssociationRegistry::AddressRegistry::get_ethereum_address_count",
-        "security": true,
-        "mapped": true,
-        "tests": [
-          "contracts/tests/test_registry.cairo",
-          "contracts/tests/test_rejections.cairo"
-        ],
-        "outcomes": [
-          "Zero/default and existing values; associated true/false; every wallet/account pair reconciled after each model operation."
-        ],
-        "fuzz_tests": [
-          "contracts/tests/test_model.cairo"
-        ]
-      },
-      {
-        "function": "contracts::registry::EthereumAddressAssociationRegistry::AddressRegistry::get_ethereum_addresses",
-        "security": true,
-        "mapped": true,
-        "tests": [
-          "contracts/tests/test_registry.cairo",
-          "contracts/tests/test_rejections.cairo"
-        ],
-        "outcomes": [
-          "Empty/full/partial/end/beyond-end/u64-max pages; limits1/100 succeed and0/101 reject, including empty account."
         ],
         "resource_tests": [
           "contracts/tests/test_resources.cairo"
         ]
       },
       {
-        "function": "contracts::registry::EthereumAddressAssociationRegistry::AddressRegistry::get_ethereum_nonce",
+        "function": "contracts::registry::EthereumAddressAssociationRegistry::AddressRegistry::get_nonce",
         "security": true,
         "mapped": true,
         "tests": [
           "contracts/tests/test_registry.cairo",
-          "contracts/tests/test_rejections.cairo"
-        ],
-        "outcomes": [
-          "Zero/default and existing values; associated true/false; every wallet/account pair reconciled after each model operation."
-        ],
-        "fuzz_tests": [
-          "contracts/tests/test_model.cairo"
-        ]
-      },
-      {
-        "function": "contracts::registry::EthereumAddressAssociationRegistry::AddressRegistry::get_recipient_nonce",
-        "security": true,
-        "mapped": true,
-        "tests": [
-          "contracts/tests/test_registry.cairo",
-          "contracts/tests/test_rejections.cairo"
-        ],
-        "outcomes": [
-          "Zero/default and existing values; associated true/false; every wallet/account pair reconciled after each model operation."
-        ],
-        "fuzz_tests": [
-          "contracts/tests/test_model.cairo"
-        ]
-      },
-      {
-        "function": "contracts::registry::EthereumAddressAssociationRegistry::AddressRegistry::get_signing_domain",
-        "security": true,
-        "mapped": true,
-        "tests": [
-          "contracts/tests/test_constructor.cairo",
           "contracts/tests/test_golden_execution.cairo"
         ],
         "outcomes": [
-          "Both permitted chain pairs and valid label boundaries succeed with exact seven discovery fixtures.",
-          "Invalid chain pairing and empty/long/non-ASCII/punctuation/space-position labels reject."
-        ]
-      },
-      {
-        "function": "contracts::registry::EthereumAddressAssociationRegistry::AddressRegistry::get_version",
-        "security": true,
-        "mapped": false,
-        "tests": [
-          "contracts/tests/test_registry.cairo"
+          "Advances once per link and never on unlink."
         ],
-        "outcomes": [
-          "Public call returns ASCII felt49; mapping exception approval recorded separately."
+        "fuzz_tests": [
+          "contracts/tests/test_model.cairo"
         ]
       }
     ],
-    "contracts/src/signature.cairo": [
+    "contracts/src/eip712.cairo": [
       {
-        "function": "contracts::signature::verify",
+        "function": "contracts::eip712::conventional",
         "security": true,
         "mapped": true,
         "tests": [
           "contracts/tests/test_golden.cairo",
-          "contracts/tests/test_crypto_rejections.cairo",
           "contracts/tests/test_rejections.cairo"
         ],
         "outcomes": [
-          "Independent valid signature verifies.",
-          "Zero/out-of-range/high-s/wrong parity/wrong signer/changed digest/non-point r reject."
-        ]
-      }
-    ],
-    "contracts/src/state.cairo": [
-      {
-        "function": "contracts::state::next_nonce",
-        "security": true,
-        "mapped": true,
-        "tests": [
-          "contracts/tests/test_registry.cairo",
-          "contracts/tests/test_overflow.cairo"
-        ],
-        "outcomes": [
-          "Increment below maximum succeeds; maximum rejects without storage/event change."
+          "The domain separator, struct hash and digest match the independent vectors.",
+          "A change to any signed value rejects."
         ]
       },
       {
-        "function": "contracts::state::next_count",
+        "function": "contracts::eip712::hash_text",
         "security": true,
         "mapped": true,
         "tests": [
-          "contracts/tests/test_registry.cairo",
-          "contracts/tests/test_overflow.cairo"
-        ],
-        "outcomes": [
-          "Increment below maximum succeeds; maximum rejects without storage/event change."
-        ]
-      },
-      {
-        "function": "contracts::state::page_length",
-        "security": true,
-        "mapped": true,
-        "tests": [
-          "contracts/tests/test_registry.cairo",
+          "contracts/tests/test_golden.cairo",
           "contracts/tests/test_rejections.cairo"
         ],
         "outcomes": [
-          "Empty/full/partial/end/beyond-end/u64-max pages; limits1/100 succeed and0/101 reject, including empty account."
-        ],
-        "resource_tests": [
-          "contracts/tests/test_resources.cairo"
-        ]
-      }
-    ],
-    "contracts/src/interface.cairo": [
-      {
-        "function": "contracts::interface::SignatureSerde::serialize",
-        "security": true,
-        "mapped": true,
-        "tests": [
-          "contracts/tests/test_interface.cairo",
-          "contracts/tests/test_crypto_rejections.cairo",
-          "contracts/tests/test_golden_execution.cairo"
-        ],
-        "outcomes": [
-          "Exact low/high r then s then canonical0/1 serialization; strict parity decode; all insufficient prefixes and out-of-range limbs reject; remainder preserved."
+          "The domain separator, struct hash and digest match the independent vectors.",
+          "A change to any signed value rejects."
         ]
       },
       {
-        "function": "contracts::interface::SignatureSerde::deserialize",
+        "function": "contracts::eip712::hash_words",
         "security": true,
         "mapped": true,
         "tests": [
-          "contracts/tests/test_interface.cairo",
-          "contracts/tests/test_crypto_rejections.cairo",
-          "contracts/tests/test_golden_execution.cairo"
+          "contracts/tests/test_golden.cairo",
+          "contracts/tests/test_rejections.cairo"
         ],
         "outcomes": [
-          "Exact low/high r then s then canonical0/1 serialization; strict parity decode; all insufficient prefixes and out-of-range limbs reject; remainder preserved."
+          "The domain separator, struct hash and digest match the independent vectors.",
+          "A change to any signed value rejects."
+        ]
+      },
+      {
+        "function": "contracts::eip712::account_word",
+        "security": true,
+        "mapped": true,
+        "tests": [
+          "contracts/tests/test_golden.cairo",
+          "contracts/tests/test_rejections.cairo"
+        ],
+        "outcomes": [
+          "The domain separator, struct hash and digest match the independent vectors.",
+          "A change to any signed value rejects."
+        ]
+      },
+      {
+        "function": "contracts::eip712::ethereum_word",
+        "security": true,
+        "mapped": true,
+        "tests": [
+          "contracts/tests/test_golden.cairo",
+          "contracts/tests/test_rejections.cairo"
+        ],
+        "outcomes": [
+          "The domain separator, struct hash and digest match the independent vectors.",
+          "A change to any signed value rejects."
+        ]
+      },
+      {
+        "function": "contracts::eip712::network",
+        "security": true,
+        "mapped": true,
+        "tests": [
+          "contracts/tests/test_golden.cairo",
+          "contracts/tests/test_constructor.cairo",
+          "contracts/tests/test_rejections.cairo"
+        ],
+        "outcomes": [
+          "Each supported chain gives its exact name.",
+          "Any other chain rejects."
+        ]
+      },
+      {
+        "function": "contracts::eip712::domain_separator",
+        "security": true,
+        "mapped": true,
+        "tests": [
+          "contracts/tests/test_golden.cairo",
+          "contracts/tests/test_rejections.cairo"
+        ],
+        "outcomes": [
+          "The domain separator, struct hash and digest match the independent vectors.",
+          "A change to any signed value rejects."
+        ]
+      },
+      {
+        "function": "contracts::eip712::link_hash",
+        "security": true,
+        "mapped": true,
+        "tests": [
+          "contracts/tests/test_golden.cairo",
+          "contracts/tests/test_rejections.cairo"
+        ],
+        "outcomes": [
+          "The domain separator, struct hash and digest match the independent vectors.",
+          "A change to any signed value rejects."
+        ]
+      },
+      {
+        "function": "contracts::eip712::digest",
+        "security": true,
+        "mapped": true,
+        "tests": [
+          "contracts/tests/test_golden.cairo",
+          "contracts/tests/test_rejections.cairo"
+        ],
+        "outcomes": [
+          "The domain separator, struct hash and digest match the independent vectors.",
+          "A change to any signed value rejects."
         ]
       }
     ]
   },
-  "unmapped_exception_request": {
-    "function": "contracts::registry::EthereumAddressAssociationRegistry::AddressRegistry::get_version",
-    "reason": "constant-only return ASCII felt 49; no source-mapped statements emitted",
-    "status": "approved",
-    "source_sha256": "cb3a153aeefd6823aa3d34c5ca17f80ef7bb6f63512f8e70a8065fd739ffd06c",
-    "approval": "Supervisor and independent reviewer verified this sole exception: 40 authored functions, 39 mapped functions, and 201 mapped production lines covered at revision 49857b541e5e88e71c50ad713f14e698164a0114.",
-    "raw_lcov_sha256": "21f0844b8db95e73329716db2caed2ab1f201e5ff6aee4487449809c76074d32",
-    "filtered_lcov_sha256": "5aed5cd59380d4912da7fdcf6254d591ac2754624cd78f7e0bdf89d73fa00d08"
-  },
   "excluded": {
-    "contracts/src/lib.cairo": "module declarations only; no executable production functions"
+    "contracts/src/lib.cairo": "module declarations only; no executable production functions",
+    "contracts/src/interface.cairo": "trait declaration only; no executable production functions"
   },
   "excluded_source_sha256": {
-    "contracts/src/lib.cairo": "a9c4501e12e5cd8ff78483bb941f293f8d7e0779e25f080586e8e54a2345b60c"
+    "contracts/src/lib.cairo": "66c3a5b4e38b022dc6e4b6f4ac5bb1d92904bc28f22c26d95ef66b27028966be",
+    "contracts/src/interface.cairo": "97ea597d6fee567d1b2193a4d0019eeb8c8a3d2f9267346fce51965a935d5fc6"
   }
 }

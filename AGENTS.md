@@ -6,9 +6,8 @@ vectors, and contract/SDK code. `toolchain.json` pins tool versions.
 
 - Keep the contract and SDK generic. ERC-1271, ERC-6492, messaging, upgrades,
   administrative control, and application policy are outside the current scope.
-- Preserve approved signing revision `5beae0d4f74dfc4ed9cc664db98d28e5c4f5b96a`:
-  its separate link/move schemas, exact statements, label rules, state transitions,
-  ABI, and vectors. Get explicit approval before changing the protocol.
+- Preserve the signed message, state transitions, ABI, and vectors defined by
+  `protocol/spec.md`. Get explicit approval before changing the protocol.
 - Use a dedicated task branch and worktree based on freshly fetched `origin/main`.
   Do not edit another contributor's worktree. Independent reviewers use separate
   detached worktrees and do not edit the task tree.

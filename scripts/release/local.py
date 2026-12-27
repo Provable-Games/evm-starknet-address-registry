@@ -4,7 +4,6 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import re
 import subprocess
 import sys
 import tempfile
@@ -13,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts/integration"))
 from run import local_deployment  # noqa: E402
 
-CONFIG_KEYS = {"schema_version", "environment", "ethereum_chain_id", "account_chain_id", "account_label"}
+CONFIG_KEYS = {"schema_version", "environment", "account_chain_id"}
 ARTIFACT = "contracts/target/dev/contracts_EthereumAddressAssociationRegistry.contract_class.json"
 WARNING = "LOCAL DEVNET ONLY: disposable software accounts; no public-chain transactions."
 
@@ -21,24 +20,13 @@ WARNING = "LOCAL DEVNET ONLY: disposable software accounts; no public-chain tran
 def validate_config(value):
     if not isinstance(value, dict) or set(value) != CONFIG_KEYS:
         raise ValueError("Configuration requires exactly the documented fields; external RPC endpoints and keys are forbidden")
-    if type(value["schema_version"]) is not int or value["schema_version"] != 1:
+    if type(value["schema_version"]) is not int or value["schema_version"] != 2:
         raise ValueError("Unsupported configuration schema_version")
     if value["environment"] != "local-devnet":
         raise ValueError("Only a fresh owned loopback local-devnet is supported")
-    if value["ethereum_chain_id"] != "11155111" or value["account_chain_id"] != "0x534e5f5345504f4c4941":
-        raise ValueError("Local execution requires the exact Ethereum Sepolia / SN_SEPOLIA chain pair")
-    label = value["account_label"]
-    if not isinstance(label, str) or not 1 <= len(label) <= 48 or re.fullmatch(r"[A-Za-z0-9]+(?: [A-Za-z0-9]+)*", label, flags=re.ASCII) is None:
-        raise ValueError("Label must be 1..48 ASCII bytes, alphanumerics separated by single spaces")
+    if value["account_chain_id"] != "0x534e5f5345504f4c4941":
+        raise ValueError("Local execution requires SN_SEPOLIA")
     return dict(value)
-
-
-def constructor(config):
-    label = config["account_label"].encode("ascii")
-    full, pending = divmod(len(label), 31)
-    words = [str(int.from_bytes(label[i * 31:(i + 1) * 31], "big")) for i in range(full)]
-    return [config["ethereum_chain_id"], "0", str(full), *words,
-            str(int.from_bytes(label[full * 31:], "big")), str(pending)]
 
 
 def ensure_new(path):
@@ -111,12 +99,11 @@ def prepare(config):
     artifacts = [ARTIFACT,
                  "protocol/abi.json", "protocol/abi.provenance.json", "package-lock.json", "toolchain.json"]
     return {
-        "schema_version": 1,
+        "schema_version": 2,
         "kind": "local-deployment-plan",
         "environment": "local-devnet",
         "warning": WARNING,
         "config": config,
-        "constructor_calldata": constructor(config),
         "identity": identity,
         "artifact_sha256": {name: hashlib.sha256((ROOT / name).read_bytes()).hexdigest() for name in artifacts},
         "source": source_identity(),
@@ -128,8 +115,7 @@ def prepare(config):
 
 def deploy(plan, output):
     ensure_new(output)
-    with local_deployment(registry_only=True, constructor_calldata=plan["constructor_calldata"],
-                          expected_class_hash=plan["identity"]["class_hash"]) as (evidence, local, run):
+    with local_deployment(registry_only=True, expected_class_hash=plan["identity"]["class_hash"]) as (evidence, local, run):
         for name, expected in plan["artifact_sha256"].items():
             if hashlib.sha256((ROOT / name).read_bytes()).hexdigest() != expected:
                 raise ValueError(f"Artifact changed during deployment: {name}")

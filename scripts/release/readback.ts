@@ -2,9 +2,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   ABI_SHA256,
-  PROTOCOL_REVISION,
   accountAddress,
   createRegistryReader,
+  ethereumAddress,
+  networkName,
+  ZERO_ACCOUNT,
   type TrustedDeployment,
 } from '@provable-games/evm-starknet-address-registry';
 import {
@@ -38,17 +40,12 @@ assert.equal(
   hex(identity.class_hash),
   'Declared class differs from compiled artifact',
 );
-assert.equal(typeof config.account_label, 'string');
-assert.equal(config.ethereum_chain_id, '11155111');
 assert.equal(config.account_chain_id, '0x534e5f5345504f4c4941');
 const deployment: TrustedDeployment = {
-  ethereumChainId: 11155111n,
   accountChainId: BigInt(config.account_chain_id),
   registryAddress: accountAddress(hex(registry.contract_address)),
   classHash: hex(identity.class_hash),
-  accountLabel: config.account_label as string,
   abiSha256: ABI_SHA256,
-  protocolRevision: PROTOCOL_REVISION,
 };
 const receipts = await Promise.all([
   receipt(rpc, hex(registry.declare_transaction_hash)),
@@ -64,12 +61,23 @@ const adapter = transport(rpc);
 const block = await adapter.getBlock(deployedReceipt.blockHash);
 assert.equal(block.blockHash, deployedReceipt.blockHash);
 const reader = createRegistryReader(deployment, adapter);
-const domain = await reader.getSigningDomain(block.blockHash);
-const version = await reader.getVersion(block.blockHash);
-assert.equal(version, 49n);
+// Reads authenticate the chain and class at this block; a fresh registry has no links.
+const fresh = await reader.snapshot(
+  deployment,
+  ethereumAddress(`0x${'1'.padStart(40, '0')}`),
+  deployment.registryAddress,
+  block.blockHash,
+);
+assert.equal(fresh.currentAccountAddress, ZERO_ACCOUNT);
+assert.equal(fresh.nonce, 0n);
 console.log(
   JSON.stringify(
-    { deployment, domain, native_version: version, block, receipts },
+    {
+      deployment,
+      network: networkName(deployment.accountChainId),
+      block,
+      receipts,
+    },
     (_, value: unknown) =>
       typeof value === 'bigint' ? value.toString() : value,
   ),

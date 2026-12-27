@@ -23,7 +23,7 @@ def check(deployment_path, package_dir, revision):
     if deployment["server_stopped"] not in {"-15", "-9", "0"}:
         raise ValueError("Owned devnet did not report cleanup")
     readback = deployment["authenticated_readback"]
-    if readback["native_version"] != "49" or not readback["block"]["blockHash"]:
+    if readback["network"] != "Starknet Sepolia" or not readback["block"]["blockHash"]:
         raise ValueError("Missing authenticated readback at a concrete block")
     if len(readback["receipts"]) != 2 or any(receipt["status"] != "succeeded" for receipt in readback["receipts"]):
         raise ValueError("Declaration and deployment receipts must succeed")

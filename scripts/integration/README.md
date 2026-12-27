@@ -5,9 +5,9 @@ private Starknet Devnet configured as `SN_SEPOLIA`. It declares and deploys the
 registry and consumer examples through account-signed transactions, then checks
 class/ABI identity and SDK-authenticated reads.
 
-The run exercises signed link, move, and revoke; account-authorized unlink and
-pending-consent cancellation; pagination; nonce and signature rejection; and
-consumer policy during execution. It uses disposable software keys.
+The run exercises linking, replacing, and unlinking; altered, replayed, and expired
+signatures; malformed calldata; receipt and readback failures; and consumer policy
+during execution. It uses disposable software keys.
 
 ## Run locally
 

@@ -1,10 +1,12 @@
 # Address registry SDK
 
-Framework-independent ESM SDK for signing revision
-`5beae0d4f74dfc4ed9cc664db98d28e5c4f5b96a`. It authenticates registry reads,
-prepares link, move, and revoke requests, signs with a selected Ethereum provider,
-and can simulate, submit, and read back Starknet transactions through application
-adapters.
+Framework-independent ESM SDK for linking Ethereum addresses to Starknet accounts. It
+authenticates registry reads, prepares a link, signs it with a selected Ethereum
+provider, and can simulate, submit, and read back Starknet transactions through
+application adapters.
+
+Version 2 supports only the registry version in this repository. Use 1.0.0 for the
+[recorded deployments](https://github.com/Provable-Games/evm-starknet-address-registry/blob/main/deployments/README.md).
 
 ## Install
 
@@ -34,45 +36,39 @@ const client = createRegistryClient({
   account: accountAdapter,
 });
 const prepared = await client.prepareLink(ethereumAddress);
-// Show both full addresses, the authenticated network and label, the deadline,
-// and the public, persistent effect before opening the wallet prompt.
+// Show both full addresses, the network, the deadline, any account being replaced
+// (prepared.snapshot.currentAccountAddress), and the public, persistent effect
+// before opening the wallet prompt.
 const signed = await client.sign(prepared, selectedEthereumProvider);
 const result = await client.submit([signed]);
 ```
 
-`prepareMove` and `prepareRevoke` use the same signing flow. `encode` returns a
-call for an application-owned multicall. `buildUnlinkCall` and
-`buildInvalidatePendingIncomingCall` create unsigned calls. Convenience methods
-`unlink` and `invalidatePendingIncoming` simulate and submit those operations.
-Ethereum-authorized revocation can be signed without access to the linked account;
-submission still needs a funded Starknet relay account.
+Linking an address that is already linked replaces the earlier account. `encode`
+returns a call for an application-owned multicall, and `buildUnlinkCall` creates an
+unlink call for the linked account. `unlink` simulates and submits it. A wallet cannot
+unlink itself.
 
 ## Trust and reads
 
-`TrustedDeployment` binds both chains, the full registry address, expected class
-hash, immutable label, protocol revision, and ABI SHA-256. Each reader query checks
-the actual chain, class, signing domain, and contract version at a concrete block.
-The application remains responsible for choosing a trustworthy RPC and deployment.
-
-`listAllEthereumAddresses(accountAddress, blockHash, options?)` fetches complete,
-unique reverse pages at one block and rejects failed or inconsistent reads. Its
-`maxAddresses` client budget defaults to 10,000; callers may choose a different
-u64 budget. `compareLinkedAddresses(snapshot, allowed)` computes an intersection
-without RPC or an eligibility decision.
+`TrustedDeployment` binds the Starknet chain, the full registry address, expected class
+hash, and ABI SHA-256. Each reader query checks the actual chain and class at a
+concrete block; together with the registry address they fix the signed domain. The
+application remains responsible for choosing a trustworthy RPC and deployment.
 
 Internal Ethereum addresses are lowercase 20-byte hex; account addresses and
 hashes use full 32-byte words with context-specific range checks. Numeric values
 are `bigint`. The exported address aliases are structural TypeScript types, so
 untrusted values still require runtime validation. The
-[protocol specification](https://github.com/Provable-Games/evm-starknet-address-registry/blob/main/protocol/spec.md) defines exact signed fields,
-statements, and calldata.
+[protocol specification](https://github.com/Provable-Games/evm-starknet-address-registry/blob/main/protocol/spec.md) defines the exact signed
+message and calldata.
 
 ## Signing and submission
 
-The SDK requests `eth_signTypedData_v4` from the injected provider. It accepts
+The SDK requests `eth_signTypedData_v4` from the injected provider. The message names
+no Ethereum chain, so the wallet can sign on any network. The SDK accepts
 65-byte v0/1/27/28 and ERC-2098 signatures, checks low-s and recovered signer,
-and offers no personal-sign fallback. Prepared requests use current authenticated
-nonces and default to a deadline 900 seconds after the observed block time.
+and offers no personal-sign fallback. Prepared requests use the current authenticated
+nonce and default to a deadline 900 seconds after the observed block time.
 
 A mutable `AccountAdapter` must synchronously increment `generation()` and notify
 `subscribeChange` listeners on every account, chain, or disconnect transition.
@@ -101,5 +97,3 @@ npm run check:package
 
 Unit tests use mocked adapters. The [local integration suite](https://github.com/Provable-Games/evm-starknet-address-registry/blob/main/scripts/integration/README.md)
 executes the built SDK with the contract and disposable software keys.
-[Mainnet](https://voyager.online/contract/0x00c865a977617dc70027c0a7b455ed5a34d1ad615267d8bf5359747a56b31337) and [Sepolia](https://github.com/Provable-Games/evm-starknet-address-registry/blob/main/deployments/sepolia.json)
-deployments are recorded separately.

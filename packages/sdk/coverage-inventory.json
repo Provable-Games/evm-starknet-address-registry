@@ -2,52 +2,47 @@
   "packages/sdk/src/adapters.ts": [
     {
       "name": "signWithProvider",
-      "line": 14,
+      "line": 16,
       "column": 1
     },
     {
       "name": "(anonymous)",
-      "line": 26,
+      "line": 28,
       "column": 38
     },
     {
       "name": "invalidate",
-      "line": 32,
+      "line": 34,
       "column": 3
     },
     {
       "name": "active",
-      "line": 36,
+      "line": 38,
       "column": 3
     },
     {
       "name": "(anonymous)",
-      "line": 41,
+      "line": 43,
       "column": 22
     },
     {
       "name": "(anonymous)",
-      "line": 42,
+      "line": 44,
       "column": 26
     },
     {
       "name": "(anonymous)",
-      "line": 59,
-      "column": 24
-    },
-    {
-      "name": "(anonymous)",
-      "line": 76,
+      "line": 61,
       "column": 24
     },
     {
       "name": "selection",
-      "line": 92,
+      "line": 76,
       "column": 3
     },
     {
       "name": "sign",
-      "line": 118,
+      "line": 94,
       "column": 3
     }
   ],
@@ -96,237 +91,172 @@
       "name": "limbs",
       "line": 62,
       "column": 1
-    },
-    {
-      "name": "fromLimbs",
-      "line": 66,
-      "column": 1
     }
   ],
   "packages/sdk/src/client.ts": [
     {
       "name": "accountAttempt",
-      "line": 61,
+      "line": 56,
       "column": 1
     },
     {
       "name": "(anonymous)",
-      "line": 69,
+      "line": 64,
       "column": 40
     },
     {
       "name": "(anonymous)",
-      "line": 72,
+      "line": 67,
       "column": 24
     },
     {
       "name": "invalidate",
-      "line": 83,
+      "line": 78,
       "column": 5
     },
     {
       "name": "active",
-      "line": 98,
+      "line": 93,
       "column": 5
     },
     {
       "name": "finish",
-      "line": 105,
+      "line": 100,
       "column": 5
     },
     {
       "name": "createRegistryClient",
-      "line": 134,
+      "line": 129,
       "column": 1
     },
     {
       "name": "identity",
-      "line": 140,
+      "line": 135,
       "column": 3
     },
     {
       "name": "snapshot",
-      "line": 156,
+      "line": 151,
       "column": 3
     },
     {
       "name": "prepare",
-      "line": 183,
+      "line": 178,
       "column": 3
     },
     {
       "name": "configured",
-      "line": 205,
+      "line": 194,
       "column": 3
     },
     {
       "name": "(anonymous)",
-      "line": 210,
+      "line": 199,
       "column": 9
     },
     {
       "name": "currentRequest",
-      "line": 216,
+      "line": 205,
       "column": 3
     },
     {
       "name": "validate",
-      "line": 263,
-      "column": 3
-    },
-    {
-      "name": "pair",
-      "line": 277,
-      "column": 3
-    },
-    {
-      "name": "signedEffect",
-      "line": 287,
+      "line": 244,
       "column": 3
     },
     {
       "name": "readback",
-      "line": 323,
+      "line": 258,
       "column": 3
-    },
-    {
-      "name": "(anonymous)",
-      "line": 335,
-      "column": 30
-    },
-    {
-      "name": "(anonymous)",
-      "line": 357,
-      "column": 13
     },
     {
       "name": "execute",
-      "line": 381,
+      "line": 302,
       "column": 3
     },
     {
-      "name": "unsignedCall",
-      "line": 438,
+      "name": "unlinkCall",
+      "line": 359,
       "column": 3
     },
     {
-      "name": "unsignedSubmit",
-      "line": 448,
+      "name": "unlink",
+      "line": 366,
       "column": 3
     },
     {
       "name": "(anonymous)",
-      "line": 492,
+      "line": 393,
       "column": 18
     },
     {
       "name": "(anonymous)",
-      "line": 493,
-      "column": 42
-    },
-    {
-      "name": "(anonymous)",
-      "line": 496,
-      "column": 18
-    },
-    {
-      "name": "(anonymous)",
-      "line": 497,
-      "column": 42
-    },
-    {
-      "name": "(anonymous)",
-      "line": 500,
-      "column": 20
-    },
-    {
-      "name": "(anonymous)",
-      "line": 501,
+      "line": 394,
       "column": 42
     },
     {
       "name": "sign",
-      "line": 504,
+      "line": 397,
       "column": 5
     },
     {
       "name": "(anonymous)",
-      "line": 505,
+      "line": 398,
       "column": 46
     },
     {
       "name": "before",
-      "line": 511,
+      "line": 404,
       "column": 11
     },
     {
       "name": "after",
-      "line": 518,
+      "line": 409,
       "column": 11
     },
     {
       "name": "validate",
-      "line": 533,
+      "line": 421,
       "column": 5
     },
     {
       "name": "(anonymous)",
-      "line": 534,
+      "line": 422,
       "column": 49
     },
     {
       "name": "encode",
-      "line": 538,
+      "line": 426,
       "column": 5
-    },
-    {
-      "name": "(anonymous)",
-      "line": 542,
-      "column": 22
-    },
-    {
-      "name": "(anonymous)",
-      "line": 543,
-      "column": 41
     },
     {
       "name": "submit",
-      "line": 545,
+      "line": 431,
       "column": 5
     },
     {
       "name": "(anonymous)",
-      "line": 546,
+      "line": 432,
       "column": 50
     },
     {
       "name": "(anonymous)",
-      "line": 547,
+      "line": 433,
       "column": 34
     },
     {
       "name": "(anonymous)",
-      "line": 555,
+      "line": 441,
       "column": 26
     },
     {
       "name": "(anonymous)",
-      "line": 581,
+      "line": 470,
       "column": 13
     },
     {
       "name": "(anonymous)",
-      "line": 582,
-      "column": 43
-    },
-    {
-      "name": "(anonymous)",
-      "line": 585,
-      "column": 32
-    },
-    {
-      "name": "(anonymous)",
-      "line": 586,
+      "line": 471,
       "column": 43
     }
   ],
@@ -371,149 +301,69 @@
   "packages/sdk/src/protocol.ts": [],
   "packages/sdk/src/queries.ts": [
     {
-      "name": "byteArray",
-      "line": 43,
-      "column": 1
-    },
-    {
-      "name": "ascii",
-      "line": 55,
-      "column": 1
-    },
-    {
-      "name": "domainCalldata",
-      "line": 61,
-      "column": 1
-    },
-    {
-      "name": "(anonymous)",
-      "line": 62,
-      "column": 16
-    },
-    {
       "name": "createRegistryReader",
-      "line": 81,
+      "line": 39,
       "column": 1
     },
     {
       "name": "raw",
-      "line": 87,
+      "line": 44,
       "column": 3
     },
     {
       "name": "(anonymous)",
-      "line": 98,
+      "line": 55,
       "column": 25
     },
     {
       "name": "authenticateOnce",
-      "line": 103,
+      "line": 60,
       "column": 3
     },
     {
       "name": "authenticate",
-      "line": 128,
+      "line": 80,
       "column": 3
     },
     {
       "name": "(anonymous)",
-      "line": 132,
+      "line": 84,
       "column": 52
     },
     {
       "name": "read",
-      "line": 138,
+      "line": 90,
       "column": 3
     },
     {
       "name": "single",
-      "line": 146,
+      "line": 98,
       "column": 3
-    },
-    {
-      "name": "nonce",
-      "line": 150,
-      "column": 3
-    },
-    {
-      "name": "countAt",
-      "line": 154,
-      "column": 3
-    },
-    {
-      "name": "pageAt",
-      "line": 169,
-      "column": 3
-    },
-    {
-      "name": "(anonymous)",
-      "line": 195,
-      "column": 12
-    },
-    {
-      "name": "getSigningDomain",
-      "line": 205,
-      "column": 5
-    },
-    {
-      "name": "getVersion",
-      "line": 209,
-      "column": 5
     },
     {
       "name": "getStarknetAddress",
-      "line": 213,
+      "line": 104,
       "column": 5
     },
     {
-      "name": "getEthereumNonce",
-      "line": 226,
-      "column": 5
-    },
-    {
-      "name": "getRecipientNonce",
-      "line": 235,
+      "name": "getNonce",
+      "line": 117,
       "column": 5
     },
     {
       "name": "isAssociated",
-      "line": 247,
-      "column": 5
-    },
-    {
-      "name": "getEthereumAddressCount",
-      "line": 261,
-      "column": 5
-    },
-    {
-      "name": "getEthereumAddresses",
-      "line": 265,
-      "column": 5
-    },
-    {
-      "name": "listAllEthereumAddresses",
-      "line": 269,
+      "line": 129,
       "column": 5
     },
     {
       "name": "snapshot",
-      "line": 305,
+      "line": 143,
       "column": 5
     },
     {
       "name": "(anonymous)",
-      "line": 309,
+      "line": 147,
       "column": 11
-    },
-    {
-      "name": "(anonymous)",
-      "line": 347,
-      "column": 63
-    },
-    {
-      "name": "(anonymous)",
-      "line": 362,
-      "column": 28
     }
   ],
   "packages/sdk/src/signature.ts": [
@@ -545,63 +395,53 @@
   ],
   "packages/sdk/src/typed-data.ts": [
     {
+      "name": "networkName",
+      "line": 37,
+      "column": 1
+    },
+    {
       "name": "deployment",
-      "line": 70,
+      "line": 45,
       "column": 1
-    },
-    {
-      "name": "signingDomain",
-      "line": 104,
-      "column": 1
-    },
-    {
-      "name": "authenticateDomain",
-      "line": 139,
-      "column": 1
-    },
-    {
-      "name": "(anonymous)",
-      "line": 147,
-      "column": 7
     },
     {
       "name": "checkedSnapshot",
-      "line": 152,
+      "line": 60,
       "column": 1
     },
     {
       "name": "prepareRequest",
-      "line": 184,
+      "line": 87,
       "column": 1
     },
     {
       "name": "typedDigest",
-      "line": 305,
+      "line": 127,
       "column": 1
     },
     {
       "name": "walletTypedData",
-      "line": 312,
+      "line": 131,
       "column": 1
     },
     {
       "name": "equalData",
-      "line": 324,
+      "line": 143,
       "column": 1
     },
     {
       "name": "(anonymous)",
-      "line": 337,
+      "line": 156,
       "column": 7
     },
     {
       "name": "authenticatePrepared",
-      "line": 343,
+      "line": 162,
       "column": 1
     },
     {
       "name": "immutable",
-      "line": 358,
+      "line": 176,
       "column": 1
     }
   ]

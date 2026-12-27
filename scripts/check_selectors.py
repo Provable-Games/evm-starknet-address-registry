@@ -21,8 +21,7 @@ def selector_cases(abi, vectors):
     event_names = {variant["name"] for variant in root_event["variants"]}
     events = {}
     for vector in [*vectors["vectors"], *vectors["unsigned_vectors"]]:
-        call = vector.get("calldata") if "typed_data" in vector else vector
-        if call["selector"] != cases.get(call["entrypoint"]):
+        if vector["selector"] != cases.get(vector["entrypoint"]):
             raise ValueError("Fixture call selector differs from frozen selector table")
         for event in vector["expected"]["events"]:
             name, value = event["name"], event["keys"][0]

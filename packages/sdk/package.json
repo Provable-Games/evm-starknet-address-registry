@@ -1,6 +1,6 @@
 {
   "name": "@provable-games/evm-starknet-address-registry",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "Framework-independent EVM\u2013Starknet address registry SDK",
   "license": "MIT",
   "repository": {

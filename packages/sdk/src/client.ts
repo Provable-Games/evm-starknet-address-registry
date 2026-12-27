@@ -21,7 +21,6 @@ import type {
   BlockSnapshot,
   EthereumAddress,
   Hash32,
-  Operation,
   PreparedRequest,
   ReadbackObservation,
   RegistryCall,
@@ -47,11 +46,7 @@ export interface RegistryClientOptions {
 interface ExpectedEffect {
   readonly ethereum: EthereumAddress;
   readonly current: AccountAddress;
-  readonly ethereumNonce: bigint;
-  readonly pairs: readonly {
-    readonly accountAddress: AccountAddress;
-    readonly nonce: bigint;
-  }[];
+  readonly nonce: bigint;
 }
 interface Attempt {
   readonly active: () => void;
@@ -181,26 +176,20 @@ export function createRegistryClient(
     }
   }
   async function prepare(
-    operation: Operation,
     ethereumInput: EthereumAddress,
     deadline: bigint | undefined,
     attempt: Attempt,
   ): Promise<PreparedRequest> {
-    // Revocation signs the current association, not a recipient pair. The
-    // registry address is a stable nonzero account for the query-only snapshot.
-    const destination =
-        operation === 'revoke'
-          ? trusted.registryAddress
-          : await identity(attempt),
+    const destination = await identity(attempt),
       ethereum = nonzero(ethereumAddress(ethereumInput));
     const current = await snapshot(ethereum, destination, attempt);
-    if (operation !== 'revoke' && (await identity(attempt)) !== destination)
+    if ((await identity(attempt)) !== destination)
       throw failure(
         'account-changed',
         'prepare',
         'Account changed while preparing',
       );
-    return prepareRequest(trusted, current, operation, deadline);
+    return prepareRequest(trusted, current, deadline);
   }
   function configured(prepared: PreparedRequest): PreparedRequest {
     const valid = authenticatePrepared(prepared),
@@ -220,12 +209,9 @@ export function createRegistryClient(
     blockHash?: Hash32,
   ): Promise<BlockSnapshot> {
     const p = configured(prepared),
-      destination =
-        p.operation === 'revoke'
-          ? p.snapshot.accountAddress
-          : await identity(attempt);
+      destination = await identity(attempt);
     assertActive();
-    if (p.operation !== 'revoke' && destination !== p.request.accountAddress)
+    if (destination !== p.request.accountAddress)
       throw failure(
         'account-changed',
         'validate',
@@ -240,18 +226,13 @@ export function createRegistryClient(
     assertActive();
     if (state.timestamp > p.request.deadline)
       throw failure('expired', 'validate', 'Request deadline has passed');
-    if (
-      state.ethereumNonce !== p.request.ethereumNonce ||
-      state.currentAccountAddress !== p.snapshot.currentAccountAddress ||
-      (p.operation !== 'revoke' &&
-        state.recipientNonce !== p.request.recipientNonce)
-    )
+    if (state.nonce !== p.request.nonce)
       throw failure(
         'stale-request',
         'validate',
-        'Association or current nonce changed; prepare a new request',
+        'Nonce already used; prepare a new request',
       );
-    if (p.operation !== 'revoke' && (await identity(attempt)) !== destination)
+    if ((await identity(attempt)) !== destination)
       throw failure(
         'account-changed',
         'validate',
@@ -274,52 +255,6 @@ export function createRegistryClient(
     attempt.active();
     return currentRequest(p, attempt, attempt.active, blockHash);
   }
-  async function pair(
-    pairAccount: AccountAddress,
-    ethereum: EthereumAddress,
-    block: Hash32,
-  ): Promise<bigint> {
-    return unsigned(
-      await reader.getRecipientNonce(pairAccount, ethereum, block),
-      256,
-    );
-  }
-  async function signedEffect(
-    signed: SignedRequest,
-    state: BlockSnapshot,
-  ): Promise<ExpectedEffect> {
-    try {
-      const p = signed.prepared,
-        pairs: { accountAddress: AccountAddress; nonce: bigint }[] = [];
-      if (state.currentAccountAddress !== ZERO_ACCOUNT)
-        pairs.push({
-          accountAddress: state.currentAccountAddress,
-          nonce: unsigned(
-            (await pair(
-              state.currentAccountAddress,
-              state.ethereumAddress,
-              state.blockHash,
-            )) + 1n,
-            256,
-          ),
-        });
-      if (p.operation !== 'revoke')
-        pairs.push({
-          accountAddress: p.request.accountAddress,
-          nonce: unsigned(state.recipientNonce + 1n, 256),
-        });
-      return {
-        ethereum: state.ethereumAddress,
-        current:
-          p.operation === 'revoke' ? ZERO_ACCOUNT : p.request.accountAddress,
-        ethereumNonce: unsigned(state.ethereumNonce + 1n, 256),
-        pairs,
-      };
-    } catch (cause) {
-      throw providerFailure(cause, 'validate');
-    }
-  }
-
   async function readback(
     receipt: SubmissionResult['receipt'],
     expected: readonly ExpectedEffect[],
@@ -328,34 +263,20 @@ export function createRegistryClient(
       const observations: ReadbackObservation[] = [];
       let matched = true;
       for (const [index, effect] of expected.entries()) {
-        const [mapping, nonce, pairs] = await Promise.all([
+        const [mapping, nonce] = await Promise.all([
           reader.getStarknetAddress(effect.ethereum, receipt.blockHash),
-          reader.getEthereumNonce(effect.ethereum, receipt.blockHash),
-          Promise.all(
-            effect.pairs.map(async (entry) => ({
-              accountAddress: entry.accountAddress,
-              nonce: await pair(
-                entry.accountAddress,
-                effect.ethereum,
-                receipt.blockHash,
-              ),
-            })),
-          ),
+          reader.getNonce(effect.ethereum, receipt.blockHash),
         ]);
         const observed = {
           requestIndex: index,
           ethereumAddress: effect.ethereum,
           accountAddress: accountAddress(mapping),
-          ethereumNonce: unsigned(nonce, 256),
-          recipientNonces: pairs,
+          nonce: unsigned(nonce, 64),
         };
         observations.push(observed);
         if (
           observed.accountAddress !== effect.current ||
-          observed.ethereumNonce !== effect.ethereumNonce ||
-          pairs.some(
-            (entry, position) => entry.nonce !== effect.pairs[position]?.nonce,
-          )
+          observed.nonce !== effect.nonce
         )
           matched = false;
       }
@@ -435,41 +356,26 @@ export function createRegistryClient(
       );
     return readback({ ...receipt, status: 'succeeded' }, expected);
   }
-  function unsignedCall(
-    ethereum: EthereumAddress,
-    entrypoint: 'unlink' | 'invalidate_pending_incoming',
-  ): RegistryCall {
+  function unlinkCall(ethereum: EthereumAddress): RegistryCall {
     return {
       contractAddress: trusted.registryAddress,
-      entrypoint,
+      entrypoint: 'unlink',
       calldata: [BigInt(nonzero(ethereumAddress(ethereum))).toString()],
     };
   }
-  async function unsignedSubmit(
+  async function unlink(
     ethereumInput: EthereumAddress,
-    cancel: boolean,
     attempt: Attempt,
   ): Promise<SubmissionResult> {
     const ethereum = nonzero(ethereumAddress(ethereumInput)),
       destination = await identity(attempt),
       state = await snapshot(ethereum, destination, attempt);
-    if (!cancel && state.currentAccountAddress !== destination)
+    if (state.currentAccountAddress !== destination)
       throw failure(
         'stale-request',
         'validate',
         'Only the current linked account can unlink',
       );
-    const expected: ExpectedEffect = {
-      ethereum,
-      current: cancel ? state.currentAccountAddress : ZERO_ACCOUNT,
-      ethereumNonce: unsigned(state.ethereumNonce + (cancel ? 0n : 1n), 256),
-      pairs: [
-        {
-          accountAddress: destination,
-          nonce: unsigned(state.recipientNonce + 1n, 256),
-        },
-      ],
-    };
     if ((await identity(attempt)) !== destination)
       throw failure(
         'account-changed',
@@ -477,13 +383,8 @@ export function createRegistryClient(
         'Account changed before simulation',
       );
     return execute(
-      [
-        unsignedCall(
-          ethereum,
-          cancel ? 'invalidate_pending_incoming' : 'unlink',
-        ),
-      ],
-      [expected],
+      [unlinkCall(ethereum)],
+      [{ ethereum, current: ZERO_ACCOUNT, nonce: state.nonce }],
       destination,
       attempt,
     );
@@ -491,15 +392,7 @@ export function createRegistryClient(
   return {
     prepareLink: (ethereum, deadline) =>
       accountAttempt(account, 'prepare', (attempt) =>
-        prepare('link', ethereum, deadline, attempt),
-      ),
-    prepareMove: (ethereum, deadline) =>
-      accountAttempt(account, 'prepare', (attempt) =>
-        prepare('move', ethereum, deadline, attempt),
-      ),
-    prepareRevoke: (ethereum, deadline) =>
-      accountAttempt(account, 'prepare', (attempt) =>
-        prepare('revoke', ethereum, deadline, attempt),
+        prepare(ethereum, deadline, attempt),
       ),
     async sign(input, provider) {
       return accountAttempt(account, 'sign', async (attempt) => {
@@ -509,17 +402,12 @@ export function createRegistryClient(
           cancelled: attempt.cancelled,
           assertActive: attempt.active,
           async before(assertActive) {
-            if (prepared.operation !== 'revoke') {
-              destination = await identity(attempt);
-              assertActive();
-            }
+            destination = await identity(attempt);
+            assertActive();
             await currentRequest(prepared, attempt, assertActive);
           },
           async after(assertActive) {
-            if (
-              prepared.operation !== 'revoke' &&
-              (await identity(attempt)) !== destination
-            )
+            if ((await identity(attempt)) !== destination)
               throw failure(
                 'account-changed',
                 'sign',
@@ -539,9 +427,7 @@ export function createRegistryClient(
       configured(signed.prepared);
       return encodeSigned(signed);
     },
-    buildUnlinkCall: (ethereum) => unsignedCall(ethereum, 'unlink'),
-    buildInvalidatePendingIncomingCall: (ethereum) =>
-      unsignedCall(ethereum, 'invalidate_pending_incoming'),
+    buildUnlinkCall: unlinkCall,
     async submit(input) {
       return accountAttempt(account, 'validate', async (attempt) => {
         const signed = input.map((value) => ({
@@ -565,8 +451,11 @@ export function createRegistryClient(
         for (const request of signed) {
           const state = await validate(request, attempt, blockHash);
           blockHash = state.blockHash;
-          effects.push(await signedEffect(request, state));
-          attempt.active();
+          effects.push({
+            ethereum: state.ethereumAddress,
+            current: destination,
+            nonce: state.nonce + 1n,
+          });
           calls.push(encodeSigned(request));
         }
         if ((await identity(attempt)) !== destination)
@@ -580,11 +469,7 @@ export function createRegistryClient(
     },
     unlink: (ethereum) =>
       accountAttempt(account, 'validate', (attempt) =>
-        unsignedSubmit(ethereum, false, attempt),
-      ),
-    invalidatePendingIncoming: (ethereum) =>
-      accountAttempt(account, 'validate', (attempt) =>
-        unsignedSubmit(ethereum, true, attempt),
+        unlink(ethereum, attempt),
       ),
   };
 }

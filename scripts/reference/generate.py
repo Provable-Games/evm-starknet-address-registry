@@ -18,32 +18,25 @@ from eth_keys import KeyAPI
 from eth_keys.backends import NativeECCBackend
 
 ROOT = Path(__file__).resolve().parents[2]
-APPROVED = "5beae0d4f74dfc4ed9cc664db98d28e5c4f5b96a"
-DOMAIN = "EIP712Domain(string name,string version,uint256 chainId,bytes32 salt)"
-DOMAIN_NAME = "Account Address Association"
+DOMAIN = "EIP712Domain(string name,string version,bytes32 salt)"
+DOMAIN_NAME = "Starknet Address Registry"
 DOMAIN_VERSION = "1"
-SALT_NAMESPACE = "Account Address Association/v1"
-TYPE_STRINGS = {
-    "LinkAddress": "LinkAddress(string statement,address ethereumAddress,bytes32 accountAddress,uint256 accountChainId,bytes32 registryAddress,uint256 ethereumNonce,uint256 recipientNonce,uint64 deadline)",
-    "MoveAddress": "MoveAddress(string statement,address ethereumAddress,bytes32 accountAddress,bytes32 previousAccountAddress,uint256 accountChainId,bytes32 registryAddress,uint256 ethereumNonce,uint256 recipientNonce,uint64 deadline)",
-    "RevokeAssociation": "RevokeAssociation(string statement,address ethereumAddress,bytes32 currentAccountAddress,uint256 accountChainId,bytes32 registryAddress,uint256 ethereumNonce,uint64 deadline)",
-}
-TEMPLATES = {
-    "LinkAddress": "Link my Ethereum address to this {accountLabel} account. This does not approve asset transfers.",
-    "MoveAddress": "Move my Ethereum address link from the previous {accountLabel} account shown here to this account. This does not approve asset transfers.",
-    "RevokeAssociation": "Remove my Ethereum address link to the {accountLabel} account shown here, if any, and cancel requests using the current Ethereum nonce.",
-}
+PRIMARY = "LinkStarknetAccount"
+LINK = "LinkStarknetAccount(address ethereumAddress,bytes32 starknetAccount,string network,uint256 nonce,uint256 deadline)"
+CHAINS = {"SN_MAIN": "Starknet mainnet", "SN_SEPOLIA": "Starknet Sepolia"}
+REGISTRY = (1 << 249) + 0x123456789ABCDEF
+ACCOUNT = (1 << 248) + 0x112233445566778899
+PREVIOUS = (1 << 247) + 0xAABBCCDDEEFF
 CURVE_N = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141
 KEYS = KeyAPI(NativeECCBackend())
 
 
 def check_schema_document(contents):
     """Tie the independent generator to the reviewed human-readable protocol."""
-    lines = [DOMAIN, f"name: {DOMAIN_NAME}", f"version: {DOMAIN_VERSION}",
-             f"salt_namespace: {SALT_NAMESPACE}", *TYPE_STRINGS.values(), *TEMPLATES.values()]
-    if f"`{APPROVED}`" not in contents or any(
-            len(re.findall(rf"(?m)^{re.escape(line)}$", contents)) != 1 for line in lines):
-        raise ValueError("Reference type/statement differs from protocol/spec.md")
+    lines = [DOMAIN, f"name: {DOMAIN_NAME}", f"version: {DOMAIN_VERSION}", LINK]
+    lines += [f"{chain}: {network}" for chain, network in CHAINS.items()]
+    if any(len(re.findall(rf"(?m)^{re.escape(line)}$", contents)) != 1 for line in lines):
+        raise ValueError("Reference type or value differs from protocol/spec.md")
 
 
 def k(data):
@@ -67,14 +60,6 @@ def limbs(value):
     return [str(value & ((1 << 128) - 1)), str(value >> 128)]
 
 
-def byte_array_felts(text):
-    data = text.encode("ascii")
-    words = [data[index:index + 31] for index in range(0, len(data) - len(data) % 31, 31)]
-    tail = data[len(words) * 31:]
-    return [str(len(words)), *(str(int.from_bytes(item, "big")) for item in words),
-            str(int.from_bytes(tail, "big")), str(len(tail))]
-
-
 def selector(name):
     return str(int.from_bytes(k(name.encode()), "big") & ((1 << 250) - 1))
 
@@ -89,134 +74,61 @@ def struct_hash(type_string, message):
     return k(result)
 
 
-def fixture(chain, scenario, label, large=False):
-    assert re.fullmatch(r"[A-Za-z0-9]+(?: [A-Za-z0-9]+)*", label) and 1 <= len(label) <= 48
-    eth_chain, account_name, technical_name = chain
-    account_chain = int.from_bytes(account_name.encode(), "big")
-    registry = (1 << 249) + 0x123456789ABCDEF
-    destination = (1 << 248) + 0x112233445566778899
-    previous = 0 if scenario in {"link", "revoke_unlinked"} else (1 << 247) + 0xAABBCCDDEEFF
-    nonce = (1 << 200) + 17 if large else 0
-    recipient = (1 << 192) + 19 if large else 0
-    old_recipient = (1 << 180) + 23 if large else 0
-    deadline = (1 << 64) - 1 if large else 2_000_000_000
+def event(name, ethereum, account):
+    return {"name": name, "keys": [selector(name), str(ethereum), str(account)], "data": []}
+
+
+def fixture(chain, relink):
+    """A first link uses the zero nonce; a replacement uses the largest usable nonce and deadline."""
+    previous = PREVIOUS if relink else 0
+    nonce = (1 << 64) - 2 if relink else 0
+    deadline = (1 << 64) - 1 if relink else 2_000_000_000
     # Public scalar 1 is an intentionally unsafe test key; never fund any fixture address.
     private = KEYS.PrivateKey(word(1), backend=KEYS.backend)
     ethereum = private.public_key.to_checksum_address()
-    primary = {"link": "LinkAddress", "move": "MoveAddress", "revoke_linked": "RevokeAssociation",
-               "revoke_unlinked": "RevokeAssociation"}[scenario]
-    statement = TEMPLATES[primary].format(accountLabel=label)
-    salt_preimage = k(SALT_NAMESPACE.encode()) + word(account_chain) + word(registry)
-    domain = {"name": DOMAIN_NAME, "version": DOMAIN_VERSION, "chainId": str(eth_chain), "salt": hx(k(salt_preimage))}
-    message = {"statement": statement, "ethereumAddress": ethereum}
-    if scenario in {"link", "move"}:
-        message["accountAddress"] = hx(word(destination))
-    if scenario == "move":
-        message["previousAccountAddress"] = hx(word(previous))
-    if scenario.startswith("revoke"):
-        message["currentAccountAddress"] = hx(word(previous))
-    message.update(accountChainId=str(account_chain), registryAddress=hx(word(registry)), ethereumNonce=str(nonce))
-    if scenario in {"link", "move"}:
-        message["recipientNonce"] = str(recipient)
-    message["deadline"] = str(deadline)
-    typed = {"types": {"EIP712Domain": fields(DOMAIN), primary: fields(TYPE_STRINGS[primary])},
-             "primaryType": primary, "domain": domain, "message": message}
+    domain = {"name": DOMAIN_NAME, "version": DOMAIN_VERSION, "salt": hx(word(REGISTRY))}
+    message = {"ethereumAddress": ethereum, "starknetAccount": hx(word(ACCOUNT)), "network": CHAINS[chain],
+               "nonce": str(nonce), "deadline": str(deadline)}
+    typed = {"types": {"EIP712Domain": fields(DOMAIN), PRIMARY: fields(LINK)},
+             "primaryType": PRIMARY, "domain": domain, "message": message}
     encoded = encode_typed_data(full_message=typed)
     assert encoded.header == struct_hash(DOMAIN, domain)
-    assert encoded.body == struct_hash(TYPE_STRINGS[primary], message)
+    assert encoded.body == struct_hash(LINK, message)
     digest = k(b"\x19" + encoded.version + encoded.header + encoded.body)
     signature = KEYS.ecdsa_sign(digest, private)
     assert 1 <= signature.r < CURVE_N and 1 <= signature.s <= CURVE_N // 2
     recovered = KEYS.ecdsa_recover(digest, signature).to_checksum_address()
     assert recovered == ethereum
-    signature_calldata = limbs(signature.r) + limbs(signature.s) + [str(signature.v)]
-    request = [str(int(ethereum, 16)), str(destination if scenario in {"link", "move"} else previous)]
-    if scenario == "move":
-        request += [str(previous)]
-    request += limbs(nonce)
-    if scenario in {"link", "move"}:
-        request += limbs(recipient)
-    request += [str(deadline)]
-    new_account = destination if scenario in {"link", "move"} else 0
-    events = []
-    if previous != new_account:
-        events.append({"name": "AssociationChanged", "keys": [selector("AssociationChanged"), str(int(ethereum, 16))],
-                       "data": [str(previous), str(new_account), str({"link": 1, "move": 2, "revoke_linked": 4}[scenario])]})
-    events.append({"name": "EthereumNonceAdvanced", "keys": [selector("EthereumNonceAdvanced"), str(int(ethereum, 16))], "data": limbs(nonce + 1)})
-    recipient_after = []
-    for account, value in ([(previous, old_recipient)] if previous else []) + ([(destination, recipient)] if new_account else []):
-        recipient_after.append({"account": str(account), "before": str(value), "after": str(value + 1)})
-        events.append({"name": "RecipientNonceAdvanced", "keys": [selector("RecipientNonceAdvanced"), str(account), str(int(ethereum, 16))], "data": limbs(value + 1)})
+    ethereum_felt = int(ethereum, 16)
     conventional = word(signature.r) + word(signature.s)
     compact = word(signature.r) + word(signature.s | (signature.v << 255))
-    return {"id": f"{account_name.lower()}-{scenario}-label{len(label)}-{'large' if large else 'zero'}",
-            "fixture_only": True, "test_key_scalar": "1 (PUBLIC TEST ONLY; NEVER FUND)", "account_label": label,
-            "account_network_name": technical_name, "typed_data": typed,
-            "hashes": {"salt_preimage": hx(salt_preimage), "salt": domain["salt"], "type_hash": hx(k(TYPE_STRINGS[primary].encode())),
-                       "statement_hash": hx(k(statement.encode())), "domain_separator": hx(encoded.header), "struct_hash": hx(encoded.body), "digest": hx(digest)},
+    return {"id": f"{chain.lower()}-{'relink' if relink else 'link'}",
+            "fixture_only": True, "test_key_scalar": "1 (PUBLIC TEST ONLY; NEVER FUND)",
+            "account_chain": chain, "typed_data": typed,
+            "hashes": {"domain_separator": hx(encoded.header), "struct_hash": hx(encoded.body), "digest": hx(digest)},
             "signature": {"r": str(signature.r), "s": str(signature.s), "y_parity": signature.v,
                           "v_0_1": hx(conventional + bytes([signature.v])), "v_27_28": hx(conventional + bytes([signature.v + 27])),
                           "erc2098": hx(compact), "recovered_address": recovered},
-            "calldata": {"entrypoint": scenario.split("_")[0], "selector": selector(scenario.split("_")[0]), "request": request,
-                         "signature": signature_calldata, "full": request + signature_calldata},
-            "bytearray": {"account_label": byte_array_felts(label), "statement": byte_array_felts(statement)},
-            "expected": {"mapping_before": str(previous), "mapping_after": str(new_account), "ethereum_nonce_before": str(nonce),
-                         "ethereum_nonce_after": str(nonce + 1), "recipient_nonces": recipient_after, "events": events}}
+            "entrypoint": "link", "selector": selector("link"), "caller": str(ACCOUNT),
+            "calldata": [str(ethereum_felt), str(deadline), *limbs(signature.r), *limbs(signature.s), str(signature.v)],
+            "expected": {"account_before": str(previous), "account_after": str(ACCOUNT),
+                         "nonce_before": str(nonce), "nonce_after": str(nonce + 1),
+                         "events": ([event("Unlinked", ethereum_felt, previous)] if relink else [])
+                         + [event("Linked", ethereum_felt, ACCOUNT)]}}
 
 
-def deployment(chain, label):
-    eth_chain, account_name, technical_name = chain
-    account_chain = int.from_bytes(account_name.encode(), "big")
-    registry = (1 << 249) + 0x123456789ABCDEF
-    salt = k(k(SALT_NAMESPACE.encode()) + word(account_chain) + word(registry))
-    domain = {"name": DOMAIN_NAME, "version": DOMAIN_VERSION, "chainId": str(eth_chain), "salt": hx(salt)}
-    separator = struct_hash(DOMAIN, domain)
-    text = {name: template.format(accountLabel=label) for name, template in TEMPLATES.items()}
-    discovery = (byte_array_felts(domain["name"]) + byte_array_felts(DOMAIN_VERSION) + limbs(eth_chain) + [str(account_chain), str(registry)]
-                 + limbs(int.from_bytes(salt, "big")) + limbs(int.from_bytes(separator, "big")) + byte_array_felts(label)
-                 + byte_array_felts(text["LinkAddress"]) + byte_array_felts(text["MoveAddress"])
-                 + byte_array_felts(text["RevokeAssociation"]) + byte_array_felts(technical_name))
-    logical = {"name": domain["name"], "version": DOMAIN_VERSION, "ethereum_chain_id": eth_chain, "account_chain_id": account_chain,
-               "registry_address": registry, "salt": int.from_bytes(salt, "big"), "domain_separator": int.from_bytes(separator, "big"),
-               "account_label": label, "link_statement": text["LinkAddress"], "move_statement": text["MoveAddress"],
-               "revoke_statement": text["RevokeAssociation"], "account_network_name": technical_name}
-    abi = json.loads((ROOT / "protocol/abi.json").read_text())
-    if serialize_abi(abi, "contracts::interface::SigningDomain", logical) != discovery:
-        raise ValueError("Compiler discovery ABI differs from independent return serialization")
-    constructor = next(entry for entry in abi if entry["type"] == "constructor")
-    values = {"ethereum_chain_id": eth_chain, "account_label": label}
-    actual = [felt for item in constructor["inputs"] for felt in serialize_abi(abi, item["type"], values[item["name"]])]
-    if actual != limbs(eth_chain) + byte_array_felts(label):
-        raise ValueError("Compiler constructor ABI differs from independent calldata")
-    return {"fixture_only": True, "account_chain": account_name, "account_label": label,
-            "constructor_calldata": limbs(eth_chain) + byte_array_felts(label),
-            "get_signing_domain_return": discovery, "get_version_return": [str(ord("1"))]}
-
-
-def unsigned_fixture(chain, operation):
+def unlink_fixture(chain):
     ethereum = int(KEYS.PrivateKey(word(1), backend=KEYS.backend).public_key.to_address(), 16)
-    account = (1 << 248) + 0x112233445566778899
-    nonce, recipient = (1 << 200) + 17, (1 << 192) + 19
-    events = []
-    if operation == "unlink":
-        events += [{"name": "AssociationChanged", "keys": [selector("AssociationChanged"), str(ethereum)],
-                    "data": [str(account), "0", "3"]},
-                   {"name": "EthereumNonceAdvanced", "keys": [selector("EthereumNonceAdvanced"), str(ethereum)], "data": limbs(nonce + 1)}]
-    events.append({"name": "RecipientNonceAdvanced", "keys": [selector("RecipientNonceAdvanced"), str(account), str(ethereum)], "data": limbs(recipient + 1)})
-    return {"fixture_only": True, "id": chain[1].lower() + "-" + operation,
-            "entrypoint": operation, "selector": selector(operation), "caller": str(account), "calldata": [str(ethereum)],
-            "expected": {"mapping_before": str(account), "mapping_after": "0" if operation == "unlink" else str(account),
-                         "ethereum_nonce_before": str(nonce), "ethereum_nonce_after": str(nonce + (operation == "unlink")),
-                         "recipient_nonce_before": str(recipient), "recipient_nonce_after": str(recipient + 1), "events": events}}
+    return {"fixture_only": True, "id": f"{chain.lower()}-unlink", "account_chain": chain,
+            "entrypoint": "unlink", "selector": selector("unlink"), "caller": str(ACCOUNT), "calldata": [str(ethereum)],
+            "expected": {"account_before": str(ACCOUNT), "account_after": "0", "nonce_before": "7", "nonce_after": "7",
+                         "events": [event("Unlinked", ethereum, ACCOUNT)]}}
 
 
 def serialize_abi(abi, type_name, value):
-    if type_name == "core::byte_array::ByteArray":
-        return byte_array_felts(value)
     if type_name == "core::integer::u256":
         return limbs(value)
-    if type_name in {"core::felt252", "core::integer::u8", "core::integer::u32", "core::integer::u64",
-                     "core::starknet::eth_address::EthAddress", "core::starknet::contract_address::ContractAddress", "core::bool"}:
+    if type_name in {"core::integer::u64", "core::starknet::eth_address::EthAddress", "core::bool"}:
         return [str(int(value))]
     entries = [entry for entry in abi if entry.get("name") == type_name and entry["type"] == "struct"]
     if len(entries) != 1 or set(value) != {member["name"] for member in entries[0]["members"]}:
@@ -226,77 +138,46 @@ def serialize_abi(abi, type_name, value):
 
 def check_abi_agreement(abi, vectors):
     interface = next(entry for entry in abi if entry.get("name") == "contracts::interface::IAddressRegistry")
-    expected_methods = {"link", "move", "unlink", "revoke", "invalidate_pending_incoming", "get_starknet_address", "is_associated",
-                        "get_ethereum_address_count", "get_ethereum_addresses", "get_ethereum_nonce", "get_recipient_nonce", "get_signing_domain", "get_version"}
-    if {method["name"] for method in interface["items"]} != expected_methods:
+    methods = {method["name"]: method for method in interface["items"]}
+    if set(methods) != {"link", "unlink", "get_starknet_address", "is_associated", "get_nonce"}:
         raise ValueError("Public method inventory differs from the approved agreement")
+    if next(entry for entry in abi if entry["type"] == "constructor")["inputs"]:
+        raise ValueError("The approved constructor takes no arguments")
     prefix = "contracts::registry::EthereumAddressAssociationRegistry::"
-    layouts = {
-        "AssociationChanged": [("ethereum_address", "core::starknet::eth_address::EthAddress", "key"),
-                               ("previous_starknet_address", "core::starknet::contract_address::ContractAddress", "data"),
-                               ("new_starknet_address", "core::starknet::contract_address::ContractAddress", "data"), ("operation", "core::integer::u8", "data")],
-        "EthereumNonceAdvanced": [("ethereum_address", "core::starknet::eth_address::EthAddress", "key"), ("new_nonce", "core::integer::u256", "data")],
-        "RecipientNonceAdvanced": [("starknet_address", "core::starknet::contract_address::ContractAddress", "key"),
-                                   ("ethereum_address", "core::starknet::eth_address::EthAddress", "key"), ("new_nonce", "core::integer::u256", "data")],
-    }
-    for name, expected in layouts.items():
-        event = next(entry for entry in abi if entry.get("name") == prefix + name)
-        if [(item["name"], item["type"], item["kind"]) for item in event["members"]] != expected:
+    layout = [("ethereum_address", "core::starknet::eth_address::EthAddress", "key"),
+              ("starknet_address", "core::starknet::contract_address::ContractAddress", "key")]
+    for name in ["Linked", "Unlinked"]:
+        entry = next(entry for entry in abi if entry.get("name") == prefix + name)
+        if [(item["name"], item["type"], item["kind"]) for item in entry["members"]] != layout:
             raise ValueError("Compiler event key/data layout differs from independent fixtures")
     root_event = next(entry for entry in abi if entry.get("name") == prefix + "Event")
-    if root_event["variants"] != [{"name": name, "type": prefix + name, "kind": "nested"} for name in layouts]:
+    if root_event["variants"] != [{"name": name, "type": prefix + name, "kind": "nested"} for name in ["Linked", "Unlinked"]]:
         raise ValueError("Compiler Event namespace or variant nesting differs from freeze")
     for vector in vectors:
-        message = vector["typed_data"]["message"]
-        names = {"ethereumAddress": "ethereum_address", "accountAddress": "account_address", "previousAccountAddress": "previous_account_address",
-                 "currentAccountAddress": "current_account_address", "ethereumNonce": "ethereum_nonce", "recipientNonce": "recipient_nonce", "deadline": "deadline"}
-        request = {target: int(message[source], 16) if message[source].startswith("0x") else int(message[source])
-                   for source, target in names.items() if source in message}
-        signature = {"r": int(vector["signature"]["r"]), "s": int(vector["signature"]["s"]), "y_parity": vector["signature"]["y_parity"]}
-        method = next(method for method in interface["items"] if method["name"] == vector["calldata"]["entrypoint"])
-        if [item["name"] for item in method["inputs"]] != ["request", "signature"]:
-            raise ValueError("Signed entrypoint input names/order drift")
-        actual = serialize_abi(abi, method["inputs"][0]["type"], request) + serialize_abi(abi, method["inputs"][1]["type"], signature)
-        if actual != vector["calldata"]["full"]:
+        values = {"ethereum_address": int(vector["calldata"][0])}
+        if vector["entrypoint"] == "link":
+            message, signature = vector["typed_data"]["message"], vector["signature"]
+            values = {"ethereum_address": int(message["ethereumAddress"], 16), "deadline": int(message["deadline"]),
+                      "signature": {"r": int(signature["r"]), "s": int(signature["s"]), "y_parity": signature["y_parity"]}}
+        inputs = methods[vector["entrypoint"]]["inputs"]
+        if [item["name"] for item in inputs] != list(values):
+            raise ValueError("Entrypoint input names/order drift")
+        if [felt for item in inputs for felt in serialize_abi(abi, item["type"], values[item["name"]])] != vector["calldata"]:
             raise ValueError("Compiler ABI serialization differs from independent calldata")
 
 
-def check_unsigned_agreement(abi, vectors):
-    interface = next(entry for entry in abi if entry.get("name") == "contracts::interface::IAddressRegistry")
-    expected_input = [{"name": "ethereum_address", "type": "core::starknet::eth_address::EthAddress"}]
-    for vector in vectors:
-        operation = vector["entrypoint"]
-        if operation not in {"unlink", "invalidate_pending_incoming"}:
-            raise ValueError("Unsigned entrypoint name differs from agreement")
-        matches = [method for method in interface["items"] if method["name"] == operation]
-        if len(matches) != 1 or matches[0]["inputs"] != expected_input:
-            raise ValueError("Unsigned entrypoint input names/arity/types differ from agreement")
-        ethereum = int(KEYS.PrivateKey(word(1), backend=KEYS.backend).public_key.to_address(), 16)
-        actual = serialize_abi(abi, matches[0]["inputs"][0]["type"], ethereum)
-        if vector["calldata"] != actual:
-            raise ValueError("Unsigned calldata differs from compiler ABI")
-
-
 def generate():
-    chains = [(1, "SN_MAIN", "Starknet Mainnet"), (11155111, "SN_SEPOLIA", "Starknet Sepolia")]
-    vectors = [fixture(chain, scenario, "Loot Survivor", large=index == 1)
-               for index, chain in enumerate(chains) for scenario in ["link", "move", "revoke_linked", "revoke_unlinked"]]
-    vectors += [fixture(chains[index % 2], "link", "A" * size, large=True) for index, size in enumerate([1, 30, 31, 32, 48])]
+    vectors = [fixture(chain, relink) for chain in CHAINS for relink in [False, True]]
+    unlinks = [unlink_fixture(chain) for chain in CHAINS]
     abi = json.loads((ROOT / "protocol/abi.json").read_text())
-    check_abi_agreement(abi, vectors)
+    check_abi_agreement(abi, vectors + unlinks)
     selectors = {item["name"]: selector(item["name"]) for entry in abi for item in
                  (entry.get("items", []) if entry["type"] == "interface" else [entry]) if item["type"] in {"function", "constructor"}}
-    unsigned = [unsigned_fixture(chain, operation) for chain in chains for operation in ["unlink", "invalidate_pending_incoming"]]
-    check_unsigned_agreement(abi, unsigned)
-    return {"schema_version": 1, "approved_signing_revision": APPROVED,
+    return {"schema_version": 2,
             "fixture_warning": "Synthetic fixtures only. No real deployment or funded wallet. Public scalar 1 must never hold assets.",
-            "domain_type": DOMAIN, "type_strings": TYPE_STRINGS, "statement_templates": TEMPLATES,
-            "type_hashes": {name: hx(k(value.encode())) for name, value in {"EIP712Domain": DOMAIN, **TYPE_STRINGS}.items()},
-            "selectors": selectors,
-            "deployments": [deployment(chain, "Loot Survivor") for chain in chains]
-                           + [deployment(chains[index % 2], "A" * size) for index, size in enumerate([1, 30, 31, 32, 48])],
-            "unsigned_vectors": unsigned,
-            "vectors": vectors}
+            "domain_type": DOMAIN, "link_type": LINK, "networks": CHAINS,
+            "type_hashes": {"EIP712Domain": hx(k(DOMAIN.encode())), PRIMARY: hx(k(LINK.encode()))},
+            "selectors": selectors, "vectors": vectors, "unsigned_vectors": unlinks}
 
 
 def main():

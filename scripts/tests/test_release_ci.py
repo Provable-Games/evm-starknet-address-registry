@@ -43,7 +43,7 @@ class ReleaseCiTests(unittest.TestCase):
             deployment = {
                 "kind": "local-deployment-success", "environment": "local-devnet",
                 "source": source, "server_stopped": "-15",
-                "authenticated_readback": {"native_version": "49", "block": {"blockHash": "0x1"},
+                "authenticated_readback": {"network": "Starknet Sepolia", "block": {"blockHash": "0x1"},
                                            "receipts": [{"status": "succeeded"}, {"status": "succeeded"}]},
             }
             archive = b"checked bytes"

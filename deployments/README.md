@@ -1,5 +1,9 @@
 # Deployment records
 
+These records describe the previous registry version, with its own interface, signed
+message, and class. The current source does not rebuild that class, and the current SDK
+does not read it. SDK 1.0.0 does. No deployment of the current version is recorded.
+
 The [Mainnet registry](https://voyager.online/contract/0x00c865a977617dc70027c0a7b455ed5a34d1ad615267d8bf5359747a56b31337)
 uses the `Loot Survivor` label and an address ending in `1337`. `mainnet.json`
 records its transaction and constructor readback. The

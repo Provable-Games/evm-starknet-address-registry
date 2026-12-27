@@ -7,7 +7,7 @@ import {
   sourceFunctions,
   checkFunctionInventory,
 } from '../../../scripts/sdk-function-inventory.ts';
-import { ABI_SHA256, PROTOCOL_REVISION } from '../src/index.js';
+import { ABI_SHA256 } from '../src/index.js';
 
 test('SDK exported identities are tied to actual frozen ABI bytes and provenance', () => {
   const abi = readFileSync(
@@ -18,8 +18,8 @@ test('SDK exported identities are tied to actual frozen ABI bytes and provenance
       new URL('../../../protocol/abi.provenance.json', import.meta.url),
       'utf8',
     ),
-  ) as { abi_sha256: string; approved_signing_revision: string };
-  const sdk = { ABI_SHA256, PROTOCOL_REVISION };
+  ) as { abi_sha256: string };
+  const sdk = { ABI_SHA256 };
   expect(() => {
     checkSdkProtocolIdentity(abi, provenance, sdk);
   }).not.toThrow();
@@ -31,24 +31,11 @@ test('SDK exported identities are tied to actual frozen ABI bytes and provenance
     );
   }).toThrow('Frozen ABI bytes differ');
   expect(() => {
-    checkSdkProtocolIdentity(abi, { ...provenance, abi_sha256: 'stale' }, sdk);
+    checkSdkProtocolIdentity(abi, { abi_sha256: 'stale' }, sdk);
   }).toThrow();
   expect(() => {
-    checkSdkProtocolIdentity(abi, provenance, { ...sdk, ABI_SHA256: 'stale' });
+    checkSdkProtocolIdentity(abi, provenance, { ABI_SHA256: 'stale' });
   }).toThrow('SDK ABI identity drift');
-  expect(() => {
-    checkSdkProtocolIdentity(
-      abi,
-      { ...provenance, approved_signing_revision: 'stale' },
-      sdk,
-    );
-  }).toThrow('SDK signing revision drift');
-  expect(() => {
-    checkSdkProtocolIdentity(abi, provenance, {
-      ...sdk,
-      PROTOCOL_REVISION: 'stale',
-    });
-  }).toThrow('SDK signing revision drift');
 });
 test('inventory checks detect source-position drift without writing and explicit regeneration is repeatable', () => {
   const temporary = mkdtempSync(join(tmpdir(), 'sdk-inventory-'));

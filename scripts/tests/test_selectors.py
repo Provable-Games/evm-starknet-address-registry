@@ -17,9 +17,9 @@ class SelectorArtifactTests(unittest.TestCase):
 
     def test_complete_compiler_and_event_inventory(self):
         cases = check_selectors.selector_cases(self.abi, self.vectors)
-        self.assertEqual(len(cases), 17)
+        self.assertEqual(len(cases), 8)
         self.assertIn("constructor", cases)
-        self.assertIn("RecipientNonceAdvanced", cases)
+        self.assertIn("Unlinked", cases)
         check_selectors.check()
 
     def test_changed_artifact_cannot_keep_stale_cairo_test(self):
@@ -30,7 +30,7 @@ class SelectorArtifactTests(unittest.TestCase):
             target.parent.mkdir(parents=True)
             target.write_text(check_selectors.source(self.abi, self.vectors))
             changed = copy.deepcopy(self.vectors)
-            changed["selectors"]["get_version"] = str(int(changed["selectors"]["get_version"]) + 1)
+            changed["selectors"]["get_nonce"] = str(int(changed["selectors"]["get_nonce"]) + 1)
             (root / "protocol/abi.json").write_text(json.dumps(self.abi))
             (root / "protocol/vectors.json").write_text(json.dumps(changed))
             with mock.patch.object(check_selectors, "ROOT", root), self.assertRaisesRegex(ValueError, "differs from frozen artifacts"):
@@ -40,11 +40,11 @@ class SelectorArtifactTests(unittest.TestCase):
         for change in ["call", "event", "inventory"]:
             vectors = copy.deepcopy(self.vectors)
             if change == "call":
-                vectors["vectors"][0]["calldata"]["selector"] = "0"
+                vectors["vectors"][0]["selector"] = "0"
             elif change == "event":
                 vectors["vectors"][0]["expected"]["events"][0]["keys"][0] = "0"
             else:
-                del vectors["selectors"]["get_version"]
+                del vectors["selectors"]["get_nonce"]
             with self.subTest(change=change), self.assertRaises(ValueError):
                 check_selectors.selector_cases(self.abi, vectors)
 

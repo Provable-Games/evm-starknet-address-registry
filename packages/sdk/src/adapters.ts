@@ -1,5 +1,5 @@
 import { getAddress } from 'viem/utils';
-import { ethereumAddress, rpcInteger } from './addresses.js';
+import { ethereumAddress } from './addresses.js';
 import { failure, providerFailure, requireInput } from './errors.js';
 import type {
   EthereumAddress,
@@ -10,7 +10,9 @@ import type {
 import { parseSignature, recoverSigner } from './signature.js';
 import { walletTypedData } from './typed-data.js';
 
-/** Only the injected selected provider is used; listeners exist for this attempt alone. */
+/** Only the injected selected provider is used; listeners exist for this attempt alone.
+ * The signed message names no Ethereum chain, so the wallet's active network does not matter.
+ */
 export async function signWithProvider(
   prepared: PreparedRequest,
   provider: EthereumProvider,
@@ -56,23 +58,6 @@ export async function signWithProvider(
       );
     }
   };
-  const chainChanged = (value: unknown): void => {
-    try {
-      requireInput(
-        rpcInteger(value) === prepared.deployment.ethereumChainId,
-        'Selected chain changed',
-      );
-    } catch (cause) {
-      invalidate(
-        failure(
-          'chain-changed',
-          'sign',
-          'Selected Ethereum chain changed',
-          cause,
-        ),
-      );
-    }
-  };
   const disconnected = (cause: unknown): void => {
     invalidate(
       failure(
@@ -85,7 +70,6 @@ export async function signWithProvider(
   };
   const listeners = [
     ['accountsChanged', accountChanged],
-    ['chainChanged', chainChanged],
     ['disconnect', disconnected],
   ] as const;
   const installed: (typeof listeners)[number][] = [];
@@ -105,14 +89,6 @@ export async function signWithProvider(
         'account-changed',
         'sign',
         'Selected Ethereum account differs from request',
-      );
-    const chain: unknown = await provider.request({ method: 'eth_chainId' });
-    active();
-    if (rpcInteger(chain) !== prepared.deployment.ethereumChainId)
-      throw failure(
-        'chain-changed',
-        'sign',
-        'Selected Ethereum chain differs from request',
       );
   }
   async function sign(): Promise<SignedRequest> {

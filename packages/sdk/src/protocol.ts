@@ -9,8 +9,6 @@ export type EthereumAddress = Hex;
 export type AccountAddress = Hex;
 /** Canonical lowercase 32-byte word; validate native felt bounds when used for chain hashes. */
 export type Hash32 = Hex;
-export type Operation = 'link' | 'move' | 'revoke';
-export type ProtocolRevision = '5beae0d4f74dfc4ed9cc664db98d28e5c4f5b96a';
 
 export interface Signature {
   readonly r: bigint;
@@ -20,57 +18,24 @@ export interface Signature {
 export interface LinkRequest {
   readonly ethereumAddress: EthereumAddress;
   readonly accountAddress: AccountAddress;
-  readonly ethereumNonce: bigint;
-  readonly recipientNonce: bigint;
-  readonly deadline: bigint;
-}
-export interface MoveRequest {
-  readonly ethereumAddress: EthereumAddress;
-  readonly accountAddress: AccountAddress;
-  readonly previousAccountAddress: AccountAddress;
-  readonly ethereumNonce: bigint;
-  readonly recipientNonce: bigint;
-  readonly deadline: bigint;
-}
-export interface RevokeRequest {
-  readonly ethereumAddress: EthereumAddress;
-  readonly currentAccountAddress: AccountAddress;
-  readonly ethereumNonce: bigint;
+  readonly nonce: bigint;
   readonly deadline: bigint;
 }
 export interface TrustedDeployment {
-  readonly ethereumChainId: 1n | 11155111n;
   readonly accountChainId: bigint;
   readonly registryAddress: AccountAddress;
   readonly classHash: Hash32;
-  readonly accountLabel: string;
-  readonly protocolRevision: ProtocolRevision;
   readonly abiSha256: string;
-}
-export interface SigningDomain {
-  readonly name: 'Account Address Association';
-  readonly version: '1';
-  readonly ethereumChainId: bigint;
-  readonly accountChainId: bigint;
-  readonly registryAddress: AccountAddress;
-  readonly salt: Hash32;
-  readonly domainSeparator: Hash32;
-  readonly accountLabel: string;
-  readonly linkStatement: string;
-  readonly moveStatement: string;
-  readonly revokeStatement: string;
-  readonly accountNetworkName: 'Starknet Mainnet' | 'Starknet Sepolia';
 }
 export interface BlockSnapshot {
   readonly blockHash: Hash32;
   readonly timestamp: bigint;
   readonly classHash: Hash32;
-  readonly signingDomain: SigningDomain;
   readonly ethereumAddress: EthereumAddress;
   readonly accountAddress: AccountAddress;
+  /** The account a new link would replace, zero when unlinked. */
   readonly currentAccountAddress: AccountAddress;
-  readonly ethereumNonce: bigint;
-  readonly recipientNonce: bigint;
+  readonly nonce: bigint;
 }
 export interface TypedField<
   Name extends string = string,
@@ -79,149 +44,47 @@ export interface TypedField<
   readonly name: Name;
   readonly type: Type;
 }
-interface TypedDataDomain {
-  readonly name: 'Account Address Association';
-  readonly version: '1';
-  readonly chainId: string;
-  readonly salt: Hash32;
-  readonly verifyingContract?: never;
-}
-type EIP712DomainFields = readonly [
-  TypedField<'name', 'string'>,
-  TypedField<'version', 'string'>,
-  TypedField<'chainId', 'uint256'>,
-  TypedField<'salt', 'bytes32'>,
-];
-type LinkAddressFields = readonly [
-  TypedField<'statement', 'string'>,
-  TypedField<'ethereumAddress', 'address'>,
-  TypedField<'accountAddress', 'bytes32'>,
-  TypedField<'accountChainId', 'uint256'>,
-  TypedField<'registryAddress', 'bytes32'>,
-  TypedField<'ethereumNonce', 'uint256'>,
-  TypedField<'recipientNonce', 'uint256'>,
-  TypedField<'deadline', 'uint64'>,
-];
-type MoveAddressFields = readonly [
-  TypedField<'statement', 'string'>,
-  TypedField<'ethereumAddress', 'address'>,
-  TypedField<'accountAddress', 'bytes32'>,
-  TypedField<'previousAccountAddress', 'bytes32'>,
-  TypedField<'accountChainId', 'uint256'>,
-  TypedField<'registryAddress', 'bytes32'>,
-  TypedField<'ethereumNonce', 'uint256'>,
-  TypedField<'recipientNonce', 'uint256'>,
-  TypedField<'deadline', 'uint64'>,
-];
-type RevokeAssociationFields = readonly [
-  TypedField<'statement', 'string'>,
-  TypedField<'ethereumAddress', 'address'>,
-  TypedField<'currentAccountAddress', 'bytes32'>,
-  TypedField<'accountChainId', 'uint256'>,
-  TypedField<'registryAddress', 'bytes32'>,
-  TypedField<'ethereumNonce', 'uint256'>,
-  TypedField<'deadline', 'uint64'>,
-];
-/** JSON-safe exact operation agreement; integers are canonical decimal strings.
+/** JSON-safe exact signed message; integers are canonical decimal strings.
  * Runtime code must also reject unknown keys and validate values.
  */
-export type TypedData =
-  | {
-      readonly primaryType: 'LinkAddress';
-      readonly domain: TypedDataDomain;
-      readonly types: {
-        readonly EIP712Domain: EIP712DomainFields;
-        readonly LinkAddress: LinkAddressFields;
-        readonly MoveAddress?: never;
-        readonly RevokeAssociation?: never;
-      };
-      readonly message: {
-        readonly statement: string;
-        readonly ethereumAddress: EthereumAddress;
-        readonly accountAddress: AccountAddress;
-        readonly accountChainId: string;
-        readonly registryAddress: AccountAddress;
-        readonly ethereumNonce: string;
-        readonly recipientNonce: string;
-        readonly deadline: string;
-        readonly previousAccountAddress?: never;
-        readonly currentAccountAddress?: never;
-      };
-    }
-  | {
-      readonly primaryType: 'MoveAddress';
-      readonly domain: TypedDataDomain;
-      readonly types: {
-        readonly EIP712Domain: EIP712DomainFields;
-        readonly MoveAddress: MoveAddressFields;
-        readonly LinkAddress?: never;
-        readonly RevokeAssociation?: never;
-      };
-      readonly message: {
-        readonly statement: string;
-        readonly ethereumAddress: EthereumAddress;
-        readonly accountAddress: AccountAddress;
-        readonly previousAccountAddress: AccountAddress;
-        readonly accountChainId: string;
-        readonly registryAddress: AccountAddress;
-        readonly ethereumNonce: string;
-        readonly recipientNonce: string;
-        readonly deadline: string;
-        readonly currentAccountAddress?: never;
-      };
-    }
-  | {
-      readonly primaryType: 'RevokeAssociation';
-      readonly domain: TypedDataDomain;
-      readonly types: {
-        readonly EIP712Domain: EIP712DomainFields;
-        readonly RevokeAssociation: RevokeAssociationFields;
-        readonly LinkAddress?: never;
-        readonly MoveAddress?: never;
-      };
-      readonly message: {
-        readonly statement: string;
-        readonly ethereumAddress: EthereumAddress;
-        readonly currentAccountAddress: AccountAddress;
-        readonly accountChainId: string;
-        readonly registryAddress: AccountAddress;
-        readonly ethereumNonce: string;
-        readonly deadline: string;
-        readonly accountAddress?: never;
-        readonly previousAccountAddress?: never;
-        readonly recipientNonce?: never;
-      };
-    };
-export type PreparedRequest = {
+export interface TypedData {
+  readonly types: {
+    readonly EIP712Domain: readonly [
+      TypedField<'name', 'string'>,
+      TypedField<'version', 'string'>,
+      TypedField<'salt', 'bytes32'>,
+    ];
+    readonly LinkStarknetAccount: readonly [
+      TypedField<'ethereumAddress', 'address'>,
+      TypedField<'starknetAccount', 'bytes32'>,
+      TypedField<'network', 'string'>,
+      TypedField<'nonce', 'uint256'>,
+      TypedField<'deadline', 'uint256'>,
+    ];
+  };
+  readonly primaryType: 'LinkStarknetAccount';
+  readonly domain: {
+    readonly name: 'Starknet Address Registry';
+    readonly version: '1';
+    /** The registry's own Starknet address. */
+    readonly salt: Hash32;
+  };
+  readonly message: {
+    readonly ethereumAddress: EthereumAddress;
+    readonly starknetAccount: AccountAddress;
+    readonly network: NetworkName;
+    readonly nonce: string;
+    readonly deadline: string;
+  };
+}
+export type NetworkName = 'Starknet mainnet' | 'Starknet Sepolia';
+export interface PreparedRequest {
   readonly deployment: TrustedDeployment;
   readonly snapshot: BlockSnapshot;
+  readonly request: LinkRequest;
+  readonly typedData: TypedData;
   readonly digest: Hash32;
-} & (
-  | {
-      readonly operation: 'link';
-      readonly request: LinkRequest;
-      readonly typedData: Extract<
-        TypedData,
-        { readonly primaryType: 'LinkAddress' }
-      >;
-    }
-  | {
-      readonly operation: 'move';
-      readonly request: MoveRequest;
-      readonly typedData: Extract<
-        TypedData,
-        { readonly primaryType: 'MoveAddress' }
-      >;
-    }
-  | {
-      readonly operation: 'revoke';
-      readonly request: RevokeRequest;
-      readonly typedData: Extract<
-        TypedData,
-        { readonly primaryType: 'RevokeAssociation' }
-      >;
-    }
-);
+}
 export interface SignedRequest {
   readonly prepared: PreparedRequest;
   readonly signature: Signature;
@@ -229,8 +92,7 @@ export interface SignedRequest {
 }
 export interface RegistryCall {
   readonly contractAddress: AccountAddress;
-  readonly entrypoint:
-    'link' | 'move' | 'unlink' | 'revoke' | 'invalidate_pending_incoming';
+  readonly entrypoint: 'link' | 'unlink';
   readonly calldata: readonly string[];
 }
 export interface TransactionReceipt {
@@ -247,11 +109,7 @@ export interface ReadbackObservation {
   readonly ethereumAddress: EthereumAddress;
   /** Observed current forward mapping, zero when unlinked; not the requested destination. */
   readonly accountAddress: AccountAddress;
-  readonly ethereumNonce: bigint;
-  readonly recipientNonces: readonly {
-    readonly accountAddress: AccountAddress;
-    readonly nonce: bigint;
-  }[];
+  readonly nonce: bigint;
 }
 export type ReadbackResult =
   | {
@@ -269,22 +127,6 @@ export interface SubmissionResult {
   /** readback.blockHash must equal receipt.blockHash, including unavailable reads. */
   readonly readback: ReadbackResult;
 }
-export interface LinkedAddressSnapshot {
-  readonly deployment: TrustedDeployment;
-  readonly accountAddress: AccountAddress;
-  readonly blockHash: Hash32;
-  readonly ethereumAddresses: readonly EthereumAddress[];
-}
-export interface AddressComparison {
-  readonly snapshot: LinkedAddressSnapshot;
-  readonly normalizedAllowedAddresses: readonly EthereumAddress[];
-  readonly matches: readonly EthereumAddress[];
-}
-/** Pure normalized intersection only: no RPC, stored allowlist or eligibility decision. */
-export type CompareLinkedAddresses = (
-  snapshot: LinkedAddressSnapshot,
-  allowedAddresses: readonly EthereumAddress[],
-) => AddressComparison;
 /** Adapters preserve provider errors and never silently choose a signing fallback. */
 export interface EthereumProvider {
   request(args: {
@@ -292,34 +134,21 @@ export interface EthereumProvider {
     readonly params?: readonly unknown[];
   }): Promise<unknown>;
   on(
-    event: 'accountsChanged' | 'chainChanged' | 'disconnect',
+    event: 'accountsChanged' | 'disconnect',
     listener: (value: unknown) => void,
   ): void;
   removeListener(
-    event: 'accountsChanged' | 'chainChanged' | 'disconnect',
+    event: 'accountsChanged' | 'disconnect',
     listener: (value: unknown) => void,
   ): void;
 }
 /** Reads must authenticate all fields at one concrete block, including the class hash. */
 export interface RegistryReader {
   readonly deployment: TrustedDeployment;
-  listAllEthereumAddresses(
-    accountAddress: AccountAddress,
-    blockHash: Hash32,
-    /** Local resource budget, default 10_000n; 0n permits only an empty collection. */
-    options?: { readonly maxAddresses: bigint },
-  ): Promise<LinkedAddressSnapshot>;
-  getEthereumNonce(
+  getNonce(
     ethereumAddress: EthereumAddress,
     blockHash: Hash32,
   ): Promise<bigint>;
-  getRecipientNonce(
-    accountAddress: AccountAddress,
-    ethereumAddress: EthereumAddress,
-    blockHash: Hash32,
-  ): Promise<bigint>;
-  getSigningDomain(blockHash: Hash32): Promise<SigningDomain>;
-  getVersion(blockHash: Hash32): Promise<bigint>;
   snapshot(
     deployment: TrustedDeployment,
     ethereumAddress: EthereumAddress,
@@ -335,16 +164,6 @@ export interface RegistryReader {
     accountAddress: AccountAddress,
     blockHash: Hash32,
   ): Promise<boolean>;
-  getEthereumAddressCount(
-    accountAddress: AccountAddress,
-    blockHash: Hash32,
-  ): Promise<bigint>;
-  getEthereumAddresses(
-    accountAddress: AccountAddress,
-    offset: bigint,
-    limit: bigint,
-    blockHash: Hash32,
-  ): Promise<readonly EthereumAddress[]>;
 }
 export type AccountChangeReason =
   'account-changed' | 'chain-changed' | 'disconnected';
@@ -367,14 +186,6 @@ export interface RegistryClient {
     ethereumAddress: EthereumAddress,
     deadline?: bigint,
   ): Promise<PreparedRequest>;
-  prepareMove(
-    ethereumAddress: EthereumAddress,
-    deadline?: bigint,
-  ): Promise<PreparedRequest>;
-  prepareRevoke(
-    ethereumAddress: EthereumAddress,
-    deadline?: bigint,
-  ): Promise<PreparedRequest>;
   sign(
     prepared: PreparedRequest,
     provider: EthereumProvider,
@@ -382,35 +193,13 @@ export interface RegistryClient {
   validate(signed: SignedRequest): Promise<void>;
   encode(signed: SignedRequest): RegistryCall;
   buildUnlinkCall(ethereumAddress: EthereumAddress): RegistryCall;
-  buildInvalidatePendingIncomingCall(
-    ethereumAddress: EthereumAddress,
-  ): RegistryCall;
   submit(signed: readonly SignedRequest[]): Promise<SubmissionResult>;
   unlink(ethereumAddress: EthereumAddress): Promise<SubmissionResult>;
-  invalidatePendingIncoming(
-    ethereumAddress: EthereumAddress,
-  ): Promise<SubmissionResult>;
 }
 
 /** Contract codes apply only after successful native ABI decoding. */
 export type RegistryRevertCode =
-  | 'AR_BAD_LABEL'
-  | 'AR_BAD_CHAIN_PAIR'
-  | 'AR_ZERO_ADDRESS'
-  | 'AR_BAD_CALLER'
-  | 'AR_ALREADY_LINKED'
-  | 'AR_NOT_LINKED'
-  | 'AR_BAD_PREVIOUS_ACCOUNT'
-  | 'AR_BAD_CURRENT_ACCOUNT'
-  | 'AR_SAME_ACCOUNT'
-  | 'AR_STALE_ETH_NONCE'
-  | 'AR_STALE_RECIP_NONCE'
-  | 'AR_BAD_DEADLINE'
-  | 'AR_EXPIRED'
-  | 'AR_BAD_SIGNATURE'
-  | 'AR_NONCE_OVERFLOW'
-  | 'AR_COUNT_OVERFLOW'
-  | 'AR_BAD_PAGE_LIMIT';
+  'AR_BAD_CHAIN' | 'AR_EXPIRED' | 'AR_BAD_SIGNATURE' | 'AR_NOT_LINKED';
 /** A known submitted hash must survive any inconclusive wait; never automatically resubmit. */
 export type RegistryClientError = Error &
   (

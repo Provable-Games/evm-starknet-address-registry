@@ -90,27 +90,15 @@ export function encodeSigned(input: SignedRequest): RegistryCall {
     ethereumAddress(input.recoveredAddress) === r.ethereumAddress,
     'Recovered address differs from request',
   );
-  const request =
-    p.operation === 'revoke'
-      ? [
-          BigInt(r.ethereumAddress).toString(),
-          BigInt(p.request.currentAccountAddress).toString(),
-          ...limbs(r.ethereumNonce),
-          r.deadline.toString(),
-        ]
-      : [
-          BigInt(r.ethereumAddress).toString(),
-          BigInt(p.request.accountAddress).toString(),
-          ...(p.operation === 'move'
-            ? [BigInt(p.request.previousAccountAddress).toString()]
-            : []),
-          ...limbs(r.ethereumNonce),
-          ...limbs(p.request.recipientNonce),
-          r.deadline.toString(),
-        ];
   return {
     contractAddress: p.deployment.registryAddress,
-    entrypoint: p.operation,
-    calldata: [...request, ...limbs(s.r), ...limbs(s.s), s.yParity ? '1' : '0'],
+    entrypoint: 'link',
+    calldata: [
+      BigInt(r.ethereumAddress).toString(),
+      r.deadline.toString(),
+      ...limbs(s.r),
+      ...limbs(s.s),
+      s.yParity ? '1' : '0',
+    ],
   };
 }

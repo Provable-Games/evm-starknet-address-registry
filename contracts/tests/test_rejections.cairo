@@ -1,291 +1,213 @@
+use contracts::eip712;
 use contracts::interface::{
     IAddressRegistryDispatcher, IAddressRegistryDispatcherTrait, IAddressRegistrySafeDispatcher,
     IAddressRegistrySafeDispatcherTrait,
 };
+use contracts::registry::EthereumAddressAssociationRegistry::INFINITY_ETH_ADDRESS;
+use core::math::{u256_inv_mod, u256_mul_mod_n};
 use snforge_std::{
     EventSpyTrait, spy_events, start_cheat_block_timestamp, start_cheat_caller_address,
 };
-use crate::helpers::{deploy, eth, link, link_request, move_request, revoke_request, sign};
+use starknet::eth_signature::is_eth_signature_valid;
+use starknet::secp256_trait::{Secp256PointTrait, Secp256Trait, Signature};
+use starknet::secp256k1::Secp256k1Point;
+use starknet::{ContractAddress, EthAddress, SyscallResultTrait};
+use crate::helpers::{DEADLINE, deploy, eth, link, message, sign, sign_message};
 
-#[test]
+const CURVE_ORDER: u256 = 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141;
+
+/// Submits a link that must fail, then checks that nothing changed.
 #[feature("safe_dispatcher")]
-fn rejected_links_are_atomic() {
-    let registry = deploy('SN_SEPOLIA', 11155111, "Loot Survivor");
-    let safe = IAddressRegistrySafeDispatcher { contract_address: registry };
-    let reader = IAddressRegistryDispatcher { contract_address: registry };
-    let account = 111.try_into().unwrap();
-    for case in 0..12_u32 {
-        start_cheat_caller_address(registry, account);
-        start_cheat_block_timestamp(registry, 100);
-        let (mut request, mut signature) = link_request(registry, 1, account);
-        let expected = match case {
-            0 => {
-                request.ethereum_address = 0.try_into().unwrap();
-                'AR_ZERO_ADDRESS'
-            },
-            1 => {
-                request.account_address = 0.try_into().unwrap();
-                'AR_ZERO_ADDRESS'
-            },
-            2 => {
-                start_cheat_caller_address(registry, 222.try_into().unwrap());
-                'AR_BAD_CALLER'
-            },
-            3 => {
-                request.ethereum_nonce = 1;
-                'AR_STALE_ETH_NONCE'
-            },
-            4 => {
-                request.recipient_nonce = 1;
-                'AR_STALE_RECIP_NONCE'
-            },
-            5 => {
-                request.deadline = 0;
-                'AR_BAD_DEADLINE'
-            },
-            6 => {
-                start_cheat_block_timestamp(registry, 1001);
-                'AR_EXPIRED'
-            },
-            7 => {
-                signature.r = 0;
-                'AR_BAD_SIGNATURE'
-            },
-            8 => {
-                signature.s = 0;
-                'AR_BAD_SIGNATURE'
-            },
-            9 => {
-                signature.s = 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141
-                    - signature.s;
-                signature.y_parity = !signature.y_parity;
-                'AR_BAD_SIGNATURE'
-            },
-            10 => {
-                signature.y_parity = !signature.y_parity;
-                'AR_BAD_SIGNATURE'
-            },
-            _ => {
-                signature = sign(2, 123);
-                'AR_BAD_SIGNATURE'
-            },
-        };
-        let mut spy = spy_events();
-        let failure = safe.link(request, signature).unwrap_err();
-        assert(failure == array![expected, 'ENTRYPOINT_FAILED'], 'WRONG_LINK_ERROR');
-        assert(spy.get_events().events.is_empty(), 'REVERT_EVENTS');
-        assert(reader.get_ethereum_address_count(account) == 0, 'REVERT_COUNT');
-        assert(reader.get_starknet_address(eth(1)) == 0.try_into().unwrap(), 'REVERT_MAPPING');
-        assert(reader.get_ethereum_nonce(eth(1)) == 0, 'REVERT_NONCE');
-        assert(reader.get_recipient_nonce(account, eth(1)) == 0, 'REVERT_PAIR');
-    };
-}
-
-#[test]
-#[feature("safe_dispatcher")]
-fn state_caller_previous_and_replay_rejections() {
-    let registry = deploy('SN_MAIN', 1, "A");
-    let safe = IAddressRegistrySafeDispatcher { contract_address: registry };
-    let reader = IAddressRegistryDispatcher { contract_address: registry };
-    let a = 111.try_into().unwrap();
-    let b = 222.try_into().unwrap();
-    let zero = 0.try_into().unwrap();
-    let failure = safe.unlink(eth(1)).unwrap_err();
-    assert(failure == array!['AR_NOT_LINKED', 'ENTRYPOINT_FAILED'], 'ABSENT');
-    assert(
-        safe.unlink(zero).unwrap_err() == array!['AR_ZERO_ADDRESS', 'ENTRYPOINT_FAILED'], 'ZERO',
-    );
-    start_cheat_caller_address(registry, 0.try_into().unwrap());
-    assert(
-        safe
-            .invalidate_pending_incoming(eth(1))
-            .unwrap_err() == array!['AR_ZERO_ADDRESS', 'ENTRYPOINT_FAILED'],
-        'ZERO_CALLER',
-    );
-    start_cheat_caller_address(registry, a);
-    assert(
-        safe
-            .invalidate_pending_incoming(zero)
-            .unwrap_err() == array!['AR_ZERO_ADDRESS', 'ENTRYPOINT_FAILED'],
-        'ZERO_ETH',
-    );
-    let (mut movement, signature) = move_request(registry, 1, b);
-    movement.previous_account_address = a;
-    start_cheat_caller_address(registry, b);
-    assert(
-        safe.move(movement, signature).unwrap_err() == array!['AR_NOT_LINKED', 'ENTRYPOINT_FAILED'],
-        'MOVE_ABSENT',
-    );
-    link(registry, 1, a);
-    let (request, signature) = link_request(registry, 1, a);
-    assert(
-        safe
-            .link(request, signature)
-            .unwrap_err() == array!['AR_ALREADY_LINKED', 'ENTRYPOINT_FAILED'],
-        'LINK_EXISTING',
-    );
-    start_cheat_caller_address(registry, b);
-    assert(
-        safe.unlink(eth(1)).unwrap_err() == array!['AR_BAD_CALLER', 'ENTRYPOINT_FAILED'],
-        'UNLINK_CALLER',
-    );
-    let (mut movement, signature) = move_request(registry, 1, b);
-    movement.previous_account_address = 333.try_into().unwrap();
-    assert(
-        safe
-            .move(movement, signature)
-            .unwrap_err() == array!['AR_BAD_PREVIOUS_ACCOUNT', 'ENTRYPOINT_FAILED'],
-        'PREVIOUS',
-    );
-    let (mut movement, signature) = move_request(registry, 1, b);
-    movement.previous_account_address = 0.try_into().unwrap();
-    assert(
-        safe
-            .move(movement, signature)
-            .unwrap_err() == array!['AR_ZERO_ADDRESS', 'ENTRYPOINT_FAILED'],
-        'PREVIOUS_ZERO',
-    );
-    let (movement, signature) = move_request(registry, 1, a);
-    start_cheat_caller_address(registry, a);
-    assert(
-        safe
-            .move(movement, signature)
-            .unwrap_err() == array!['AR_SAME_ACCOUNT', 'ENTRYPOINT_FAILED'],
-        'SAME',
-    );
-    let (mut revocation, signature) = revoke_request(registry, 1);
-    revocation.current_account_address = b;
-    assert(
-        safe
-            .revoke(revocation, signature)
-            .unwrap_err() == array!['AR_BAD_CURRENT_ACCOUNT', 'ENTRYPOINT_FAILED'],
-        'CURRENT',
-    );
-    let (stale_revoke, stale_signature) = revoke_request(registry, 1);
-    let (movement, signature) = move_request(registry, 1, b);
-    start_cheat_caller_address(registry, b);
-    reader.move(movement, signature);
-    assert(
-        safe
-            .revoke(stale_revoke, stale_signature)
-            .unwrap_err() == array!['AR_STALE_ETH_NONCE', 'ENTRYPOINT_FAILED'],
-        'RACE',
-    );
-    let (movement, signature) = move_request(registry, 1, a);
-    start_cheat_caller_address(registry, a);
-    reader.move(movement, signature);
-    assert(reader.get_ethereum_nonce(eth(1)) == 3, 'RETURN_NONCE');
-    assert(reader.get_recipient_nonce(a, eth(1)) == 3, 'RETURN_PAIR');
-    for limit in array![0_u32, 101].span() {
-        assert(
-            safe
-                .get_ethereum_addresses(a, 0, *limit)
-                .unwrap_err() == array!['AR_BAD_PAGE_LIMIT', 'ENTRYPOINT_FAILED'],
-            'PAGE',
-        );
-        assert(
-            safe
-                .get_ethereum_addresses(0.try_into().unwrap(), 0, *limit)
-                .unwrap_err() == array!['AR_BAD_PAGE_LIMIT', 'ENTRYPOINT_FAILED'],
-            'ZERO_PAGE',
-        );
-    }
-    assert(reader.get_starknet_address(zero) == 0.try_into().unwrap(), 'ZERO_VIEW');
-    assert(!reader.is_associated(zero, a), 'ZERO_MEMBER');
-    assert(!reader.is_associated(eth(1), 0.try_into().unwrap()), 'ZERO_ACCOUNT');
-    assert(reader.get_ethereum_nonce(zero) == 0, 'ZERO_NONCE');
-    assert(reader.get_recipient_nonce(0.try_into().unwrap(), eth(1)) == 0, 'ZERO_PAIR');
-    assert(reader.get_ethereum_address_count(0.try_into().unwrap()) == 0, 'ZERO_COUNT');
-}
-
-// Capture every fixture wallet/account pair, both reverse lists and all nonces.
-fn authorization_snapshot(reader: IAddressRegistryDispatcher) -> Array<felt252> {
-    let mut snapshot = array![];
-    for key in 1..5_u32 {
-        let ethereum = eth(key.into());
-        Serde::serialize(@reader.get_starknet_address(ethereum), ref snapshot);
-        Serde::serialize(@reader.get_ethereum_nonce(ethereum), ref snapshot);
-        for account in array![111, 222, 333].span() {
-            let account = (*account).try_into().unwrap();
-            Serde::serialize(@reader.get_recipient_nonce(account, ethereum), ref snapshot);
-            Serde::serialize(@reader.is_associated(ethereum, account), ref snapshot);
-        };
-    }
-    for account in array![111, 222, 333].span() {
-        let account = (*account).try_into().unwrap();
-        Serde::serialize(@reader.get_ethereum_address_count(account), ref snapshot);
-        Serde::serialize(@reader.get_ethereum_addresses(account, 0, 100), ref snapshot);
-    }
-    snapshot
-}
-
-#[feature("safe_dispatcher")]
-fn isolated_authorization_rejection(case: u32) {
-    let registry = deploy('SN_MAIN', 1, "A");
+fn reject(
+    registry: ContractAddress,
+    ethereum_address: EthAddress,
+    deadline: u64,
+    signature: Signature,
+    error: felt252,
+) {
     let reader = IAddressRegistryDispatcher { contract_address: registry };
     let safe = IAddressRegistrySafeDispatcher { contract_address: registry };
-    let a = 111.try_into().unwrap();
-    let b = 222.try_into().unwrap();
-    let relayer = 333.try_into().unwrap();
-    link(registry, 1, a);
-    link(registry, 2, a);
-    link(registry, 3, b);
-    // Exercise nonzero current destination and Ethereum nonces, including an
-    // unlinked wallet with an earlier successful revocation.
-    start_cheat_caller_address(registry, b);
-    reader.invalidate_pending_incoming(eth(1));
-    reader.invalidate_pending_incoming(eth(4));
-    let (request, signature) = revoke_request(registry, 4);
-    reader.revoke(request, signature);
-    let before = authorization_snapshot(reader);
+    let before = (
+        reader.get_starknet_address(ethereum_address), reader.get_nonce(ethereum_address),
+    );
     let mut spy = spy_events();
-    let expected = if case == 1 {
-        'AR_BAD_CALLER'
-    } else {
-        'AR_BAD_SIGNATURE'
-    };
-    let failure = if case < 2 {
-        let (request, mut signature) = move_request(registry, 1, b);
-        if case == 0 {
-            signature.r = 0;
-            start_cheat_caller_address(registry, b);
-        } else {
-            // The request and signature are valid; only the immediate caller differs.
-            start_cheat_caller_address(registry, relayer);
+    assert(
+        safe
+            .link(ethereum_address, deadline, signature)
+            .unwrap_err() == array![error, 'ENTRYPOINT_FAILED'],
+        'WRONG_ERROR',
+    );
+    assert(spy.get_events().events.is_empty(), 'NO_EVENTS');
+    let after = (reader.get_starknet_address(ethereum_address), reader.get_nonce(ethereum_address));
+    assert(before == after, 'NO_STATE_CHANGE');
+}
+
+#[test]
+fn every_signed_value_is_bound() {
+    let registry = deploy('SN_MAIN');
+    let account = 111.try_into().unwrap();
+    let valid = message(registry, 'SN_MAIN', 1, account);
+    start_cheat_caller_address(registry, account);
+    let mut changed = array![];
+    let mut other = valid;
+    other.registry = 333.try_into().unwrap();
+    changed.append(other);
+    let mut other = valid;
+    other.ethereum_address = eth(2);
+    changed.append(other);
+    let mut other = valid;
+    other.account = 222.try_into().unwrap();
+    changed.append(other);
+    let mut other = valid;
+    other.chain = 'SN_SEPOLIA';
+    changed.append(other);
+    let mut other = valid;
+    other.nonce = 1;
+    changed.append(other);
+    let mut other = valid;
+    other.deadline = DEADLINE + 1;
+    changed.append(other);
+    for other in changed {
+        reject(registry, eth(1), DEADLINE, sign_message(1, other), 'AR_BAD_SIGNATURE');
+    }
+    // The unchanged message is accepted, so each rejection above came from its one change.
+    IAddressRegistryDispatcher { contract_address: registry }
+        .link(eth(1), DEADLINE, sign_message(1, valid));
+}
+
+#[test]
+fn signature_works_once_for_one_caller() {
+    let registry = deploy('SN_MAIN');
+    let reader = IAddressRegistryDispatcher { contract_address: registry };
+    let a = 111.try_into().unwrap();
+    let b = 222.try_into().unwrap();
+    let signature = sign_message(1, message(registry, 'SN_MAIN', 1, a));
+    start_cheat_caller_address(registry, b);
+    reject(registry, eth(1), DEADLINE, signature, 'AR_BAD_SIGNATURE');
+    start_cheat_caller_address(registry, a);
+    reader.link(eth(1), DEADLINE, signature);
+    reject(registry, eth(1), DEADLINE, signature, 'AR_BAD_SIGNATURE');
+    reader.unlink(eth(1));
+    reject(registry, eth(1), DEADLINE, signature, 'AR_BAD_SIGNATURE');
+    link(registry, 'SN_MAIN', 1, b);
+    start_cheat_caller_address(registry, a);
+    reject(registry, eth(1), DEADLINE, signature, 'AR_BAD_SIGNATURE');
+    assert(reader.is_associated(eth(1), b), 'REPLACEMENT_KEPT');
+}
+
+#[test]
+fn a_newer_link_cancels_an_unsubmitted_signature() {
+    let registry = deploy('SN_MAIN');
+    let a = 111.try_into().unwrap();
+    let pending = sign_message(1, message(registry, 'SN_MAIN', 1, a));
+    link(registry, 'SN_MAIN', 1, 222.try_into().unwrap());
+    start_cheat_caller_address(registry, a);
+    reject(registry, eth(1), DEADLINE, pending, 'AR_BAD_SIGNATURE');
+}
+
+#[test]
+fn expired_deadline() {
+    let registry = deploy('SN_MAIN');
+    let account = 111.try_into().unwrap();
+    let signature = sign_message(1, message(registry, 'SN_MAIN', 1, account));
+    start_cheat_caller_address(registry, account);
+    start_cheat_block_timestamp(registry, DEADLINE + 1);
+    reject(registry, eth(1), DEADLINE, signature, 'AR_EXPIRED');
+    reject(registry, eth(1), 0, signature, 'AR_EXPIRED');
+}
+
+#[test]
+fn invalid_signatures() {
+    let registry = deploy('SN_MAIN');
+    let account = 111.try_into().unwrap();
+    let valid = message(registry, 'SN_MAIN', 1, account);
+    let good = sign_message(1, valid);
+    let Signature { r, s, y_parity } = good;
+    let wrong_type = eip712::digest(eip712::domain_separator(registry), 123);
+    start_cheat_caller_address(registry, account);
+    for signature in array![
+        sign_message(2, valid), sign(1, wrong_type), Signature { r: 0, s, y_parity },
+        Signature { r, s: 0, y_parity }, Signature { r: CURVE_ORDER, s, y_parity },
+        Signature { r, s: CURVE_ORDER, y_parity },
+        // The other valid form of the same signature: only the low-s one is accepted.
+        Signature { r, s: CURVE_ORDER - s, y_parity: !y_parity },
+        Signature {
+            r, s, y_parity: !y_parity,
+        }, // No curve point has x = 5, so recovery itself fails.
+        Signature { r: 5, s: 1, y_parity: false }, Signature { r: 5, s: 1, y_parity: true },
+        Signature { r: u256 { low: r.high, high: r.low }, s, y_parity },
+    ] {
+        reject(registry, eth(1), DEADLINE, signature, 'AR_BAD_SIGNATURE');
+    }
+    // The zero address has no signer.
+    reject(registry, 0.try_into().unwrap(), DEADLINE, good, 'AR_BAD_SIGNATURE');
+}
+
+#[test]
+fn malformed_calldata_is_rejected() {
+    let registry = deploy('SN_MAIN');
+    let account = 111.try_into().unwrap();
+    let signature = sign_message(1, message(registry, 'SN_MAIN', 1, account));
+    start_cheat_caller_address(registry, account);
+    let mut canonical = array![eth(1).into(), DEADLINE.into()];
+    Serde::serialize(@signature, ref canonical);
+    // Out-of-range address, deadline and signature limb.
+    for (position, value) in array![
+        (0, 0x10000000000000000000000000000000000000000), (1, 0x10000000000000000),
+        (2, 0x100000000000000000000000000000000),
+    ] {
+        let mut malformed = array![];
+        for index in 0..canonical.len() {
+            malformed.append(if index == position {
+                value
+            } else {
+                *canonical.at(index)
+            });
         }
-        safe.move(request, signature).unwrap_err()
+        assert(call_link(registry, malformed.span()).is_err(), 'RANGE');
+    }
+    assert(call_link(registry, canonical.span().slice(0, 6)).is_err(), 'TRUNCATED');
+    let mut longer = canonical.clone();
+    longer.append(0);
+    assert(call_link(registry, longer.span()).is_err(), 'TRAILING');
+    assert(call_link(registry, canonical.span()).is_ok(), 'CANONICAL');
+}
+fn call_link(
+    registry: ContractAddress, calldata: Span<felt252>,
+) -> starknet::SyscallResult<Span<felt252>> {
+    starknet::syscalls::call_contract_syscall(registry, selector!("link"), calldata)
+}
+
+/// Signs `digest` without a private key: `r = (kG).x` and `s = digest / k` recover to the point at
+/// infinity.
+fn keyless_signature(digest: u256, k: u256) -> Signature {
+    let point = Secp256Trait::<Secp256k1Point>::get_generator_point().mul(k).unwrap_syscall();
+    let (r, y) = point.get_coordinates().unwrap_syscall();
+    let order: NonZero<u256> = CURVE_ORDER.try_into().unwrap();
+    let s = u256_mul_mod_n(digest, u256_inv_mod(k, order).unwrap().into(), order);
+    let odd = y.low % 2 == 1;
+    if s > CURVE_ORDER / 2 {
+        Signature { r, s: CURVE_ORDER - s, y_parity: !odd }
     } else {
-        let key = if case == 2 {
-            1
-        } else {
-            4
-        };
-        let (request, mut signature) = revoke_request(registry, key);
-        signature.r = 0;
-        start_cheat_caller_address(registry, relayer);
-        safe.revoke(request, signature).unwrap_err()
-    };
-    assert(failure == array![expected, 'ENTRYPOINT_FAILED'], 'AUTH_ERROR');
-    assert(spy.get_events().events.is_empty(), 'AUTH_EVENTS');
-    assert(authorization_snapshot(reader) == before, 'AUTH_STATE');
+        Signature { r, s, y_parity: odd }
+    }
 }
 
 #[test]
-fn move_invalid_signature_preserves_state() {
-    isolated_authorization_rejection(0);
-}
-
-#[test]
-fn move_valid_signature_wrong_caller_preserves_state() {
-    isolated_authorization_rejection(1);
-}
-
-#[test]
-fn linked_revoke_invalid_signature_preserves_state() {
-    isolated_authorization_rejection(2);
-}
-
-#[test]
-fn unlinked_revoke_invalid_signature_preserves_state() {
-    isolated_authorization_rejection(3);
+fn keyless_signature_passes_core_but_cannot_link() {
+    let registry = deploy('SN_MAIN');
+    let account = 111.try_into().unwrap();
+    let ethereum_address: EthAddress = INFINITY_ETH_ADDRESS.try_into().unwrap();
+    let digest = eip712::digest(
+        eip712::domain_separator(registry),
+        eip712::link_hash(ethereum_address, account, @eip712::network('SN_MAIN'), 0, DEADLINE),
+    );
+    start_cheat_caller_address(registry, account);
+    for k in array![1, 0x1234567, 0x89ab] {
+        let signature = keyless_signature(digest, k);
+        assert(
+            is_eth_signature_valid(digest, signature, ethereum_address).is_ok(), 'CORE_ACCEPTS_IT',
+        );
+        reject(registry, ethereum_address, DEADLINE, signature, 'AR_BAD_SIGNATURE');
+    }
 }
