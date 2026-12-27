@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -76,16 +77,17 @@ class ScopeTests(unittest.TestCase):
                 changed_paths(repo, "main", head)
 
     def test_reviews_and_secrets_stay_out_of_reach_of_forks(self):
-        workflows = {path.name: path.read_text()
-                     for path in (ci_scope.ROOT / ".github/workflows").glob("*.yml")}
+        # Comments are dropped, then words match in any YAML form of a trigger or secret.
+        workflows = {path.name: re.sub(r"(?m)(^|\s)#.*$", "", path.read_text())
+                     for path in (ci_scope.ROOT / ".github/workflows").iterdir()}
         for name, workflow in workflows.items():
             with self.subTest(workflow=name):
-                for event in ["pull_request_target", "issue_comment", "workflow_run"]:
-                    self.assertNotRegex(workflow, rf"(?m)^  {event}:")
+                self.assertNotRegex(workflow, r"\b(pull_request_target|issue_comment|workflow_run)\b")
                 if name != "pr-review.yml":
-                    self.assertNotIn("secrets.", workflow)
-        self.assertIn("github.event.pull_request.head.repo.full_name == github.repository &&",
-                      workflows["pr-review.yml"])
+                    self.assertNotRegex(workflow, r"\bsecrets\b")
+        self.assertRegex(workflows["pr-review.yml"],
+                         r"(?m)^    if: >-\n"
+                         r"      github\.event\.pull_request\.head\.repo\.full_name == github\.repository &&$")
 
     def test_policy_edits_select_both_stacks_and_reject_invalid_roots(self):
         for scope in ["cairo", "sdk"]:

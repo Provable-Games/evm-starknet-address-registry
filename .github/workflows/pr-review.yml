@@ -3,7 +3,7 @@
 # .github/review-agents.json and .github/prompts/registry-review.md.
 #
 # The caller tracks the moving v1 tag by organization convention, so it has no pin in
-# toolchain.json.
+# toolchain.json; scripts/check_bootstrap.py allows only this one exception.
 name: PR Review
 
 on:

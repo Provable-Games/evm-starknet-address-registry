@@ -1,6 +1,7 @@
 import contextlib
 import hashlib
 import io
+import json
 from pathlib import Path
 import subprocess
 import sys
@@ -10,7 +11,20 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import check_bootstrap
 import setup
+
+
+class ReviewRoutingTests(unittest.TestCase):
+    def test_routing_that_would_skip_reviews_fails(self):
+        config = json.loads((check_bootstrap.ROOT / ".github/review-agents.json").read_text())
+        check_bootstrap.check_review_agents(config)
+        agent = config["agents"][0]
+        unscoped = {key: value for key, value in agent.items() if key != "diff_paths"}
+        for agents in [[], [unscoped], [{**agent, "diff_paths": ["contracts/"]}],
+                       [{**agent, "exclude_paths": ["packages/"]}]]:
+            with self.subTest(agents=agents), self.assertRaises(ValueError):
+                check_bootstrap.check_review_agents({"agents": agents})
 
 
 class SetupTests(unittest.TestCase):
