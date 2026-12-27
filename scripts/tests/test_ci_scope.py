@@ -86,8 +86,11 @@ class ScopeTests(unittest.TestCase):
                 if name != "pr-review.yml":
                     self.assertNotRegex(workflow, r"\bsecrets\b")
         self.assertRegex(workflows["pr-review.yml"],
-                         r"(?m)^    if: >-\n"
-                         r"      github\.event\.pull_request\.head\.repo\.full_name == github\.repository &&$")
+                         r"(?m)^  review:\n\s*if: >-\n"
+                         r"      github\.event\.pull_request\.head\.repo\.full_name == github\.repository &&\n"
+                         r"      github\.event\.pull_request\.user\.login != 'dependabot\[bot\]' &&\n"
+                         r"      !github\.event\.pull_request\.draft\n"
+                         r"    uses: Provable-Games/")
 
     def test_policy_edits_select_both_stacks_and_reject_invalid_roots(self):
         for scope in ["cairo", "sdk"]:
