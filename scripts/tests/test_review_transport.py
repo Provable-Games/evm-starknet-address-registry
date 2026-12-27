@@ -138,6 +138,17 @@ class HistoryTests(unittest.TestCase):
         rows.insert(5, engine)
         self.check(rows)
 
+    def test_turn_effort_without_collaboration_mode_is_still_checked(self):
+        rows = copy.deepcopy(self.rows)
+        context = rows[3]["payload"]
+        del context["collaboration_mode"]
+        context["effort"] = "medium"
+        self.check(rows)
+        context["effort"] = "low"
+        with self.assertRaises(ValueError):self.check(rows)
+        del context["effort"]
+        with self.assertRaises(ValueError):self.check(rows)
+
     def test_cli_tool_declaration_and_matching_settings_snapshot_are_accepted(self):
         tools = row("response_item", {"type": "additional_tools", "role": "developer", "tools": []})
         settings = {**copy.deepcopy(self.rows[3]["payload"]), "model_provider_id": "openai",

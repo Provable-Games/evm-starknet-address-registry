@@ -300,11 +300,18 @@ def input_text(content, kind):
     return None
 
 
+def turn_effort(settings):
+    """Codex 0.180 records a turn's effort directly; other records keep it in the collaboration mode."""
+    if "collaboration_mode" in settings:
+        return settings["collaboration_mode"].get("settings", {}).get("reasoning_effort")
+    return settings.get("effort")
+
+
 def validate_settings(settings, prepared, model, effort, native, auth, helper):
     fields(settings, {"cwd": str, "model": str, "approval_policy": str, "permission_profile": dict})
     profile = settings["permission_profile"]
     require(settings["cwd"] == str(prepared) and settings["model"] == model
-            and settings.get("collaboration_mode", {}).get("settings", {}).get("reasoning_effort") == effort
+            and turn_effort(settings) == effort
             and settings["approval_policy"] == "never" and settings.get("active_permission_profile") == {"id": "registry_review"}
             and profile.get("type") == "managed" and profile.get("file_system", {}).get("type") == "restricted"
             and profile.get("network") == "restricted", "Resumed review settings changed")
