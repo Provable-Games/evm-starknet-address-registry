@@ -82,6 +82,8 @@ class ScopeTests(unittest.TestCase):
                 with self.subTest(workflow=name, job=job):
                     if job == "required":
                         self.assertRegex(body, r"(?m)^    if: always\(\)$")
+                        # No other condition may skip the gate step or excuse its failure.
+                        self.assertEqual(len(re.findall(r"\bif:|\bcontinue-on-error:", body)), 1)
                     elif re.search(r"(?m)^    needs: scope$", body):
                         # A status function such as always() would run the job after a skipped scope.
                         self.assertNotRegex(body, r"(?m)^    if:.*(\(|>|\|$)")

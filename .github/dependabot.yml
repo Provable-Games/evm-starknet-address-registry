@@ -1,8 +1,9 @@
 # Weekly version updates for the npm workspace and the pinned GitHub Actions. Dependabot never
 # merges: every pull request is reviewed and merged by hand.
 #
-# scripts/check_bootstrap.py compares these versions with toolchain.json, so a Dependabot pull
-# request fails its checks until someone pushes the matching toolchain.json pins to its branch.
+# scripts/check_bootstrap.py compares the packages and actions pinned in toolchain.json with
+# the versions in use. A Dependabot pull request that changes one of them fails its checks until
+# someone pushes the matching pin to its branch.
 #
 # Not covered, so updated by hand: the Scarb packages and everything else in toolchain.json.
 version: 2
