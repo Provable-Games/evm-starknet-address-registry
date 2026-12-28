@@ -10,9 +10,16 @@ Version 2 supports only the registry version in this repository. Use 1.0.0 for t
 
 ## Install
 
+Version 2.0.0 is not on npm yet, so an unversioned install gives 1.0.0, which this
+guide does not cover. Once it is published:
+
 ```sh
-npm install @provable-games/evm-starknet-address-registry
+npm install @provable-games/evm-starknet-address-registry@2.0.0
 ```
+
+Until then, run `npm ci`, `npm run build`, and
+`npm pack --workspace @provable-games/evm-starknet-address-registry` in this
+repository, and install the resulting archive.
 
 The application supplies a reviewed `TrustedDeployment`, a `RegistryTransport`, an
 `AccountAdapter`, and the selected EIP-1193 provider. The SDK does not discover
