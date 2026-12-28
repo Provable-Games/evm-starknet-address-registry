@@ -117,8 +117,12 @@ def fixture(chain, relink):
                          + [event("Linked", ethereum_felt, ACCOUNT)]}}
 
 
+def fixture_address():
+    return int(KEYS.PrivateKey(word(1), backend=KEYS.backend).public_key.to_address(), 16)
+
+
 def unlink_fixture(chain):
-    ethereum = int(KEYS.PrivateKey(word(1), backend=KEYS.backend).public_key.to_address(), 16)
+    ethereum = fixture_address()
     return {"fixture_only": True, "id": f"{chain.lower()}-unlink", "account_chain": chain,
             "entrypoint": "unlink", "selector": selector("unlink"), "caller": str(ACCOUNT), "calldata": [str(ethereum)],
             "expected": {"account_before": str(ACCOUNT), "account_after": "0", "nonce_before": "7", "nonce_after": "7",
@@ -154,7 +158,7 @@ def check_abi_agreement(abi, vectors):
     if root_event["variants"] != [{"name": name, "type": prefix + name, "kind": "nested"} for name in ["Linked", "Unlinked"]]:
         raise ValueError("Compiler Event namespace or variant nesting differs from freeze")
     for vector in vectors:
-        values = {"ethereum_address": int(vector["calldata"][0])}
+        values = {"ethereum_address": fixture_address()}
         if vector["entrypoint"] == "link":
             message, signature = vector["typed_data"]["message"], vector["signature"]
             values = {"ethereum_address": int(message["ethereumAddress"], 16), "deadline": int(message["deadline"]),
@@ -162,6 +166,8 @@ def check_abi_agreement(abi, vectors):
         inputs = methods[vector["entrypoint"]]["inputs"]
         if [item["name"] for item in inputs] != list(values):
             raise ValueError("Entrypoint input names/order drift")
+        if inputs[0]["type"] != "core::starknet::eth_address::EthAddress":
+            raise ValueError("Entrypoint address type drift")
         if [felt for item in inputs for felt in serialize_abi(abi, item["type"], values[item["name"]])] != vector["calldata"]:
             raise ValueError("Compiler ABI serialization differs from independent calldata")
 

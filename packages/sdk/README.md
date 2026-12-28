@@ -45,7 +45,8 @@ const client = createRegistryClient({
 const prepared = await client.prepareLink(ethereumAddress);
 // Show both full addresses, the network, the deadline, any account being replaced
 // (prepared.snapshot.currentAccountAddress), and the public, persistent effect
-// before opening the wallet prompt.
+// before opening the wallet prompt. Say that a separate Starknet transaction, with
+// its own fee, follows the signature.
 const signed = await client.sign(prepared, selectedEthereumProvider);
 const result = await client.submit([signed]);
 ```

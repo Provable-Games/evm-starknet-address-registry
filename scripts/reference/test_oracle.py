@@ -63,16 +63,19 @@ class OracleTests(unittest.TestCase):
     def test_unlink_inputs_and_calldata_cannot_drift(self):
         vector = oracle.unlink_fixture("SN_MAIN")
         oracle.check_abi_agreement(self.abi, [vector])
-        for change in ["name", "arity", "type"]:
+        for change, value in [("name", "wrong"), ("arity", None), ("type", "core::felt252"), ("type", "core::bool")]:
             abi = copy.deepcopy(self.abi)
             interface = next(entry for entry in abi if entry.get("name") == "contracts::interface::IAddressRegistry")
             method = next(item for item in interface["items"] if item["name"] == "unlink")
             if change == "arity":
                 method["inputs"].append(copy.deepcopy(method["inputs"][0]))
             else:
-                method["inputs"][0][change] = "wrong" if change == "name" else "core::felt252"
-            with self.subTest(change=change), self.assertRaises(ValueError):
+                method["inputs"][0][change] = value
+            with self.subTest(change=change, value=value), self.assertRaises(ValueError):
                 oracle.check_abi_agreement(abi, [vector])
+        vector["calldata"] = ["0"]
+        with self.assertRaisesRegex(ValueError, "serialization differs"):
+            oracle.check_abi_agreement(self.abi, [vector])
 
 
 if __name__ == "__main__":

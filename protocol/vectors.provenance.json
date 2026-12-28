@@ -32,6 +32,6 @@
   "encoder": "eth_account.messages.encode_typed_data",
   "cross_check": "independent reference struct-word encoding equals maintained encoder domain and message hashes",
   "lock_sha256": "48b12d4dc27c66d581c244593a2c1b3eb822e29b0eb3a7d9a9ad6a520204579a",
-  "generator_sha256": "466f8850d8aedc7741f6f41e63704c5516137686a38a7a6f8c50a141cdb78fda",
+  "generator_sha256": "c98330ee287c41484940614180f316148706dc69c67616247f1368b931b37078",
   "vectors_sha256": "de9b21e6da698d33b3c6eb7c5065edb3f97725a5c1ddfd055d869ac42f6d5cb5"
 }
