@@ -34,6 +34,6 @@
     "prebuild": "node --input-type=module -e \"import { rmSync } from 'node:fs'; rmSync('dist', { recursive: true, force: true });\""
   },
   "dependencies": {
-    "viem": "2.56.8"
+    "viem": "2.58.15"
   }
 }
