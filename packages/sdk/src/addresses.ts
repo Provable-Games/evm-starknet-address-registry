@@ -63,8 +63,3 @@ export function limbs(value: bigint): readonly [string, string] {
   unsigned(value, 256);
   return [(value & ((1n << 128n) - 1n)).toString(), (value >> 128n).toString()];
 }
-export function fromLimbs(low: unknown, high: unknown): bigint {
-  return (
-    unsigned(rpcInteger(low), 128) + (unsigned(rpcInteger(high), 128) << 128n)
-  );
-}

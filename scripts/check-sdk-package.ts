@@ -188,7 +188,6 @@ import { createHash } from 'node:crypto';
 import * as sdk from '@provable-games/evm-starknet-address-registry';
 assert.equal(typeof sdk.createRegistryClient, 'function');
 assert.equal(typeof sdk.createRegistryReader, 'function');
-assert.equal(typeof sdk.compareLinkedAddresses, 'function');
 assert.equal(sdk.SDK_STATUS, 'implemented');
 `,
   );
@@ -196,17 +195,11 @@ assert.equal(sdk.SDK_STATUS, 'implemented');
     readFileSync(join(root, 'protocol/abi.json')),
     JSON.parse(
       readFileSync(join(root, 'protocol/abi.provenance.json'), 'utf8'),
-    ) as {
-      abi_sha256: string;
-      approved_signing_revision: string;
-    },
+    ) as { abi_sha256: string },
     (await import(
       pathToFileURL(join(consumer, 'node_modules', sdkName, 'dist/index.js'))
         .href
-    )) as {
-      ABI_SHA256: string;
-      PROTOCOL_REVISION: string;
-    },
+    )) as { ABI_SHA256: string },
   );
   assert.equal(
     readFileSync(
@@ -228,28 +221,26 @@ assert.equal(sdk.SDK_STATUS, 'implemented');
     join(consumer, 'consumer.ts'),
     `
 import { SDK_STATUS } from '@provable-games/evm-starknet-address-registry';
-import type { LinkRequest, MoveRequest, RevokeRequest, Signature, RegistryClient, RegistryClientError, TypedData, Hash32, RegistryReader, TrustedDeployment, SubmissionResult, CompareLinkedAddresses, LinkedAddressSnapshot } from '@provable-games/evm-starknet-address-registry';
+import type { LinkRequest, Signature, RegistryClient, RegistryClientError, TypedData, Hash32, TrustedDeployment, SubmissionResult } from '@provable-games/evm-starknet-address-registry';
 const status: 'implemented' = SDK_STATUS;
-const link: LinkRequest = { ethereumAddress: '0x0000000000000000000000000000000000000001', accountAddress: '0x0000000000000000000000000000000000000000000000000000000000000002', ethereumNonce: 1n << 200n, recipientNonce: 0n, deadline: (1n << 64n) - 1n };
-const move: MoveRequest = { ...link, previousAccountAddress: '0x0000000000000000000000000000000000000000000000000000000000000003' };
-const revoke: RevokeRequest = { ethereumAddress: link.ethereumAddress, currentAccountAddress: '0x0000000000000000000000000000000000000000000000000000000000000000', ethereumNonce: link.ethereumNonce, deadline: link.deadline };
+const link: LinkRequest = { ethereumAddress: '0x0000000000000000000000000000000000000001', accountAddress: '0x0000000000000000000000000000000000000000000000000000000000000002', nonce: (1n << 64n) - 1n, deadline: (1n << 64n) - 1n };
 const signature: Signature = { r: 1n, s: 2n, yParity: false };
 // @ts-expect-error Protocol integers must not silently accept JavaScript numbers.
-const invalid: LinkRequest = { ...link, ethereumNonce: 9007199254740992 };
-declare const linkTypedData: Extract<TypedData, { readonly primaryType: 'LinkAddress' }>;
-const { recipientNonce: omittedRecipientNonce, ...missingRecipient } = linkTypedData.message;
-// @ts-expect-error LinkAddress requires recipientNonce.
-const missingField: TypedData = { ...linkTypedData, message: missingRecipient };
-// @ts-expect-error LinkAddress must not contain a move-only previous account.
-const wrongField: TypedData = { ...linkTypedData, message: { ...linkTypedData.message, previousAccountAddress: '0x0000000000000000000000000000000000000000000000000000000000000003' } };
+const invalid: LinkRequest = { ...link, nonce: 9007199254740992 };
+declare const linkTypedData: TypedData;
+const { nonce: omittedNonce, ...missingNonce } = linkTypedData.message;
+// @ts-expect-error The signed message requires a nonce.
+const missingField: TypedData = { ...linkTypedData, message: missingNonce };
+// @ts-expect-error The signed network must be one of the two approved names.
+const wrongNetwork: TypedData = { ...linkTypedData, message: { ...linkTypedData.message, network: 'Ethereum' } };
 // @ts-expect-error EIP712Domain and the exact primary type definition are both required.
 const missingType: TypedData = { ...linkTypedData, types: { EIP712Domain: linkTypedData.types.EIP712Domain } };
 // @ts-expect-error Field names and Solidity types must retain the approved tuple order.
-const wrongTypeField: typeof linkTypedData.types.LinkAddress[0] = { name: 'statement', type: 'bytes32' };
-void [omittedRecipientNonce, missingField, wrongField, missingType, wrongTypeField];
+const wrongTypeField: TypedData['types']['LinkStarknetAccount'][0] = { name: 'ethereumAddress', type: 'bytes32' };
+void [omittedNonce, missingField, wrongNetwork, missingType, wrongTypeField];
 declare const client: RegistryClient;
 declare const trusted: TrustedDeployment;
-const revision: '5beae0d4f74dfc4ed9cc664db98d28e5c4f5b96a' = trusted.protocolRevision;
+const chain: bigint = trusted.accountChainId;
 declare const result: SubmissionResult;
 const confirmed: 'succeeded' = result.receipt.status;
 const transactionHash: string = result.receipt.transactionHash;
@@ -257,7 +248,7 @@ if (result.readback.status === 'unavailable') {
   const originalCause: unknown = result.readback.cause;
   void originalCause;
 } else {
-  const observedNonce: bigint | undefined = result.readback.observations[0]?.ethereumNonce;
+  const observedNonce: bigint | undefined = result.readback.observations[0]?.nonce;
   void observedNonce;
 }
 declare const failure: RegistryClientError;
@@ -275,18 +266,12 @@ const disconnected: RegistryClientError = Object.assign(new Error('fixture'), { 
 const standardError: Error = disconnected;
 // @ts-expect-error SDK errors must retain the standard Error shape.
 const plainObjectError: RegistryClientError = { kind: 'disconnected', stage: 'prepare', message: 'fixture' };
-// @ts-expect-error Registry builders only emit the five frozen mutation names.
+// @ts-expect-error Registry builders only emit the two mutation names.
 const mistypedCall: ReturnType<RegistryClient['buildUnlinkCall']> = { contractAddress: '0x0000000000000000000000000000000000000000000000000000000000000000', calldata: [], entrypoint: 'unlnik' };
 void [standardError, plainObjectError, mistypedCall];
 void [missingHash, wrongStage, disconnected];
-declare const compareLinkedAddresses: CompareLinkedAddresses;
-declare const snapshot: LinkedAddressSnapshot;
-declare const reader: RegistryReader;
-const listed: Promise<LinkedAddressSnapshot> = reader.listAllEthereumAddresses('0x0000000000000000000000000000000000000000000000000000000000000002', '0x0000000000000000000000000000000000000000000000000000000000000123');
-const comparison = compareLinkedAddresses(snapshot, ['0x0000000000000000000000000000000000000001']);
 const unlinkCall = client.buildUnlinkCall('0x0000000000000000000000000000000000000001');
-const cancelCall = client.buildInvalidatePendingIncomingCall('0x0000000000000000000000000000000000000001');
-void [status, link, move, revoke, signature, invalid, client, revision, confirmed, transactionHash, comparison, listed, unlinkCall, cancelCall];
+void [status, link, signature, invalid, client, chain, confirmed, transactionHash, unlinkCall];
 `,
   );
   writeFileSync(
@@ -379,7 +364,7 @@ globalThis.__sdkResult = (async () => {
     exports: string[];
     results: { digest: string; recovered: string }[];
   }>);
-  assert.equal(result.results.length, 13);
+  assert.equal(result.results.length, 4);
   for (const [index, row] of result.results.entries())
     assert.equal(row.digest, fixtures[index]?.hashes.digest);
   assert.ok(result.exports.includes('createRegistryClient'));
@@ -457,7 +442,7 @@ globalThis.__sdkResult = (async () => {
   if (outputDirectory !== undefined)
     retained = { filename: archive, archive: archiveBytes, evidence: report };
   process.stdout.write(
-    `Packed browser target: ${String(report.bytes)} bytes, ${String(report.gzip_bytes)} gzip bytes; all13 digest/recovery fixtures passed without Node globals.\n`,
+    `Packed browser target: ${String(report.bytes)} bytes, ${String(report.gzip_bytes)} gzip bytes; all ${String(report.vectors)} digest/recovery fixtures passed without Node globals.\n`,
   );
 } finally {
   rmSync(consumer, { recursive: true, force: true });

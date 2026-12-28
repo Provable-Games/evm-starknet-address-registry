@@ -2,14 +2,13 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { privateKeyToAccount } from 'viem/accounts';
-import { hashTypedData } from 'viem';
 import {
   ABI_SHA256,
-  PROTOCOL_REVISION,
   accountAddress,
   ethereumAddress,
   createRegistryClient,
   createRegistryReader,
+  networkName,
   parseSignature,
   typedDigest,
   type EthereumProvider,
@@ -17,6 +16,7 @@ import {
   type SignedRequest,
   type SubmissionResult,
   type TrustedDeployment,
+  type TypedData,
 } from '@provable-games/evm-starknet-address-registry';
 import {
   loadAssociationPreview,
@@ -47,12 +47,9 @@ const registry = object(deployed.EthereumAddressAssociationRegistry);
 const consumer = object(deployed.AssociationConsumer);
 const forwarder = object(deployed.ConsumerForwarder);
 const deployment: TrustedDeployment = {
-  ethereumChainId: 11155111n,
   accountChainId: CHAIN_ID,
   registryAddress: accountAddress(hex(registry.contract_address)),
   classHash: hex(registry.class_hash),
-  accountLabel: 'Local Registry',
-  protocolRevision: PROTOCOL_REVISION,
   abiSha256: ABI_SHA256,
 };
 const nativeAccounts = await rpc('devnet_getPredeployedAccounts');
@@ -77,9 +74,8 @@ const clients = fixed.map(({ adapter }) =>
 );
 const a = clients[0];
 const b = clients[1];
-const c = clients[2];
-assert(a && b && c);
-const wallets = [1n, 2n, 3n, 4n].map((key) =>
+assert(a && b);
+const wallets = [1n, 2n, 3n].map((key) =>
   privateKeyToAccount(`0x${key.toString(16).padStart(64, '0')}`),
 );
 function walletAt(index: number) {
@@ -89,12 +85,13 @@ function walletAt(index: number) {
 }
 const wallet = walletAt(0),
   wallet2 = walletAt(1),
-  wallet3 = walletAt(2),
-  wallet4 = walletAt(3);
+  wallet3 = walletAt(2);
 const e = ethereumAddress(wallet.address),
   e2 = ethereumAddress(wallet2.address),
   e3 = ethereumAddress(wallet3.address);
-const accountA = accountAddress(hex(first.account.address));
+const accountA = accountAddress(hex(first.account.address)),
+  accountB = accountAddress(hex(second.account.address)),
+  unlinked = accountAddress(hex('0x0'));
 function limbs(value: bigint): string[] {
   return [(value & ((1n << 128n) - 1n)).toString(), (value >> 128n).toString()];
 }
@@ -105,7 +102,6 @@ function provider(
   return {
     async request({ method, params }) {
       if (method === 'eth_accounts') return [key.address];
-      if (method === 'eth_chainId') return '0xaa36a7';
       assert.equal(method, 'eth_signTypedData_v4');
       assert(params && typeof params[1] === 'string');
       const payload = JSON.parse(params[1]) as Parameters<
@@ -123,16 +119,12 @@ function provider(
 }
 async function sign(
   client: RegistryClient,
-  operation: 'link' | 'move' | 'revoke',
   key: ReturnType<typeof privateKeyToAccount> = wallet,
 ): Promise<SignedRequest> {
-  const address = ethereumAddress(key.address);
-  const prepared = await (operation === 'link'
-    ? client.prepareLink(address)
-    : operation === 'move'
-      ? client.prepareMove(address)
-      : client.prepareRevoke(address));
-  return client.sign(prepared, provider(key));
+  return client.sign(
+    await client.prepareLink(ethereumAddress(key.address)),
+    provider(key),
+  );
 }
 function matched(name: string, value: SubmissionResult): void {
   assert.equal(value.receipt.status, 'succeeded');
@@ -204,48 +196,48 @@ async function consumerAct(index: number, candidate: string) {
     accountAddress(hex(consumer.contract_address)),
   );
 }
-async function preview(account = accountA) {
+async function preview(
+  account = accountA,
+  previewReader = reader,
+): Promise<PreviewState> {
   const states: PreviewState[] = [];
-  await loadAssociationPreview(reader, account, await block(), [e], (state) =>
-    states.push(state),
+  await loadAssociationPreview(
+    previewReader,
+    account,
+    e,
+    await block(),
+    (state) => states.push(state),
   );
+  assert.equal(states.length, 2);
   assert.equal(states[0]?.status, 'loading');
-  const ready = states[1];
-  assert(ready?.status === 'ready');
-  assert(ready.canAddWallet);
-  return ready;
+  assert(states[1]);
+  return states[1];
 }
-const initial = await preview();
-assert(initial.promptRegistration);
-assert.equal(initial.comparison.matches.length, 0);
+assert.deepEqual(await preview(), { status: 'unlinked' });
 await rejected(
   'configured-class-mismatch',
   async () =>
     createRegistryReader(
       { ...deployment, classHash: hex('0x123') },
       transport(rpc),
-    ).getSigningDomain(await block()),
+    ).getStarknetAddress(e, await block()),
   { kind: 'deployment-mismatch', stage: 'query' },
 );
-await rejected(
-  'configured-label-mismatch',
-  async () =>
-    createRegistryReader(
-      { ...deployment, accountLabel: 'Wrong Label' },
-      transport(rpc),
-    ).getSigningDomain(await block()),
-  { kind: 'deployment-mismatch', stage: 'query' },
+const link = await sign(a);
+assert.equal(
+  link.prepared.typedData.message.network,
+  networkName(deployment.accountChainId),
 );
-const domain = await reader.getSigningDomain(await block());
-assert.equal(domain.accountLabel, 'Local Registry');
-assert.equal(domain.registryAddress, deployment.registryAddress);
-assert.equal(domain.accountChainId, CHAIN_ID);
-results.push({ name: 'authenticated-deployment', result: domain });
-const link = await sign(a, 'link');
+assert.equal(link.prepared.typedData.domain.salt, deployment.registryAddress);
 matched('initial-link', await a.submit([link]));
-const linkedPreview = await preview();
-assert(!linkedPreview.promptRegistration);
-assert.deepEqual(linkedPreview.comparison.matches, [e]);
+assert.deepEqual(await preview(), { status: 'linked' });
+assert.deepEqual(await preview(`0x${accountA.slice(2).toUpperCase()}`), {
+  status: 'linked',
+});
+assert.deepEqual(await preview(accountB), {
+  status: 'linked-elsewhere',
+  linkedAccount: accountA,
+});
 await rejected(
   'zero-immediate-caller',
   async () => realConsumerCall(),
@@ -282,119 +274,113 @@ await rejected(
 await rejected(
   'link-replay',
   () => rawCall(0, 'link', a.encode(link).calldata),
-  'AR_STALE_ETH_NONCE',
+  'AR_BAD_SIGNATURE',
 );
 matched(
   'multiwallet-batch',
-  await a.submit([
-    await sign(a, 'link', wallet2),
-    await sign(a, 'link', wallet3),
-  ]),
+  await a.submit([await sign(a, wallet2), await sign(a, wallet3)]),
 );
-assert.equal(await reader.getEthereumAddressCount(accountA, await block()), 3n);
-assert.deepEqual(
-  new Set(
-    (await reader.listAllEthereumAddresses(accountA, await block()))
-      .ethereumAddresses,
-  ),
-  new Set([e, e2, e3]),
-);
+for (const address of [e, e2, e3])
+  assert(await reader.isAssociated(address, accountA, await block()));
 await rejected(
   'linked-disallowed',
   () => consumerAct(0, e2),
   'CONSUMER_NOT_ALLOWED',
 );
+await rejected(
+  'unlink-by-another-account',
+  () => rawCall(1, 'unlink', b.buildUnlinkCall(e2).calldata),
+  'AR_NOT_LINKED',
+);
 matched('selective-unlink', await a.unlink(e2));
 assert(await reader.isAssociated(e3, accountA, await block()));
-matched('move', await b.submit([await sign(b, 'move')]));
-assert.equal(linkedPreview.comparison.matches.length, 1); // stale preview remains a historical fact
 await rejected(
-  'stale-preview-after-move',
+  'unlink-twice',
+  () => rawCall(0, 'unlink', a.buildUnlinkCall(e2).calldata),
+  'AR_NOT_LINKED',
+);
+// A new link replaces the earlier account, which takes no part.
+const pending = await sign(a);
+matched('replace-with-another-account', await b.submit([await sign(b)]));
+await rejected(
+  'replaced-account-cannot-act',
   () => consumerAct(0, e),
   'CONSUMER_NOT_ASSOCIATED',
 );
 await consumerAct(1, e);
-matched(
-  'linked-revoke-other-account',
-  await c.submit([await sign(c, 'revoke')]),
-);
 await rejected(
-  'stale-preview-after-revoke',
+  'pending-signature-stopped-by-newer-link',
+  () => rawCall(0, 'link', a.encode(pending).calldata),
+  'AR_BAD_SIGNATURE',
+);
+await rejected('stale-pending-request', () => a.submit([pending]), {
+  kind: 'stale-request',
+  stage: 'validate',
+});
+matched('unlink-by-current-account', await b.unlink(e));
+await rejected(
+  'unlinked-account-cannot-act',
   () => consumerAct(1, e),
   'CONSUMER_NOT_ASSOCIATED',
 );
-matched(
-  'unlinked-revoke-other-account',
-  await c.submit([await sign(c, 'revoke')]),
-);
-const pending = await sign(a, 'link');
-matched('current-pair-cancellation', await a.invalidatePendingIncoming(e));
-await rejected(
-  'stale-recipient-calldata',
-  () => rawCall(0, 'link', a.encode(pending).calldata),
-  'AR_STALE_RECIP_NONCE',
-);
-const fresh = await sign(a, 'link');
+const fresh = await sign(a);
 const validCall = a.encode(fresh);
-assert(fresh.prepared.operation === 'link');
-// Independently sign each altered message so its intended guard is isolated.
-for (const [name, field, value, index, expected] of [
-  [
-    'future-ethereum-nonce',
-    'ethereumNonce',
-    fresh.prepared.request.ethereumNonce + 1n,
-    2,
-    'AR_STALE_ETH_NONCE',
-  ],
-  ['stale-ethereum-nonce', 'ethereumNonce', 0n, 2, 'AR_STALE_ETH_NONCE'],
-  [
-    'future-recipient-nonce',
-    'recipientNonce',
-    fresh.prepared.request.recipientNonce + 1n,
-    4,
-    'AR_STALE_RECIP_NONCE',
-  ],
-  ['zero-deadline', 'deadline', 0n, 6, 'AR_BAD_DEADLINE'],
-  ['expired-deadline', 'deadline', 1n, 6, 'AR_EXPIRED'],
-] as const) {
-  const typed = {
-    ...fresh.prepared.typedData,
-    message: { ...fresh.prepared.typedData.message, [field]: value.toString() },
-  };
+const typed = fresh.prepared.typedData;
+/** Signs an altered message exactly as a wallet would, then submits it with canonical calldata. */
+async function altered(
+  name: string,
+  change: {
+    readonly domain?: object;
+    readonly message?: object;
+  },
+  expected = 'AR_BAD_SIGNATURE',
+): Promise<void> {
+  const data = {
+    ...typed,
+    domain: { ...typed.domain, ...change.domain },
+    message: { ...typed.message, ...change.message },
+  } as TypedData;
   const signature = parseSignature(
-    await wallet.sign({
-      hash: hashTypedData(
-        typed as unknown as Parameters<typeof hashTypedData>[0],
-      ),
-    }),
+    await wallet.sign({ hash: typedDigest(data) }),
   );
-  const calldata = [...validCall.calldata];
-  calldata.splice(
-    index,
-    field === 'deadline' ? 1 : 2,
-    ...(field === 'deadline' ? [value.toString()] : limbs(value)),
+  await rejected(
+    name,
+    () =>
+      rawCall(0, 'link', [
+        e,
+        data.message.deadline,
+        ...limbs(signature.r),
+        ...limbs(signature.s),
+        Number(signature.yParity).toString(),
+      ]),
+    expected,
   );
-  calldata.splice(
-    7,
-    5,
-    ...limbs(signature.r),
-    ...limbs(signature.s),
-    Number(signature.yParity).toString(),
-  );
-  await rejected(name, () => rawCall(0, 'link', calldata), expected);
 }
-// Zero and out-of-range addresses cannot represent a matching Ethereum signer.
+await altered('future-nonce', {
+  message: { nonce: (fresh.prepared.request.nonce + 1n).toString() },
+});
+await altered('stale-nonce', { message: { nonce: '0' } });
+await altered('expired-deadline', { message: { deadline: '1' } }, 'AR_EXPIRED');
+await altered('wrong-network', { message: { network: 'Starknet mainnet' } });
+await altered('wrong-account', { message: { starknetAccount: accountB } });
+await altered('wrong-signed-address', { message: { ethereumAddress: e2 } });
+await altered('wrong-domain-name', { domain: { name: 'Another Registry' } });
+await altered('wrong-domain-version', { domain: { version: '2' } });
+await altered('wrong-registry', { domain: { salt: accountA } });
 // Native malformed values must fail decoding, before application signature checks.
 for (const [name, index, value, expected] of [
-  ['zero-address', 0, '0', 'AR_ZERO_ADDRESS'],
+  ['zero-address', 0, '0', 'AR_BAD_SIGNATURE'],
+  // Core derives this address for a signature that needs no key.
   [
-    'invalid-native-address',
+    'keyless-address',
     0,
-    (1n << 160n).toString(),
-    'Failed to deserialize param #1',
+    '0x3f17f1962b36e491b30a40b2405849e597ba5fb5',
+    'AR_BAD_SIGNATURE',
   ],
-  ['invalid-parity', 11, '2', 'Failed to deserialize param #2'],
-  ['zero-r', 7, '0', 'AR_BAD_SIGNATURE'],
+  ['invalid-native-address', 0, (1n << 160n).toString(), 'param #1'],
+  ['changed-deadline', 1, '9999999999', 'AR_BAD_SIGNATURE'],
+  ['invalid-native-deadline', 1, (1n << 64n).toString(), 'param #2'],
+  ['changed-r', 2, '1', 'AR_BAD_SIGNATURE'],
 ] as const) {
   const calldata = [...validCall.calldata];
   calldata[index] = value;
@@ -403,72 +389,13 @@ for (const [name, index, value, expected] of [
 await rejected(
   'truncated-calldata',
   () => rawCall(0, 'link', validCall.calldata.slice(0, -1)),
-  'Failed to deserialize param #2',
+  'param #3',
 );
 await rejected(
   'wrong-link-caller',
   () => rawCall(1, 'link', validCall.calldata),
-  'AR_BAD_CALLER',
+  'AR_BAD_SIGNATURE',
 );
-assert.equal(
-  await reader.getStarknetAddress(e, await block()),
-  accountAddress(hex('0x0')),
-);
-// Sign altered consent/domain data directly only as adversarial calldata fixtures.
-for (const [name, typed] of [
-  [
-    'wrong-statement',
-    {
-      ...fresh.prepared.typedData,
-      message: {
-        ...fresh.prepared.typedData.message,
-        statement: 'Different consent',
-      },
-    },
-  ],
-  [
-    'wrong-domain-version',
-    {
-      ...fresh.prepared.typedData,
-      domain: { ...fresh.prepared.typedData.domain, version: '2' },
-    },
-  ],
-  [
-    'wrong-ethereum-chain',
-    {
-      ...fresh.prepared.typedData,
-      domain: { ...fresh.prepared.typedData.domain, chainId: '1' },
-    },
-  ],
-  [
-    'wrong-domain-salt',
-    {
-      ...fresh.prepared.typedData,
-      domain: {
-        ...fresh.prepared.typedData.domain,
-        salt: `0x${'01'.repeat(32)}` as const,
-      },
-    },
-  ],
-] as const) {
-  // Deliberately invalid protocol fields use independent Ethereum hashing.
-  const bad = parseSignature(
-    await wallet.sign({
-      hash: hashTypedData(
-        typed as unknown as Parameters<typeof hashTypedData>[0],
-      ),
-    }),
-  );
-  const calldata = [...validCall.calldata];
-  calldata.splice(
-    7,
-    5,
-    ...limbs(bad.r),
-    ...limbs(bad.s),
-    Number(bad.yParity).toString(),
-  );
-  await rejected(name, () => rawCall(0, 'link', calldata), 'AR_BAD_SIGNATURE');
-}
 for (const [name, r, s, parity] of [
   [
     'high-s',
@@ -477,7 +404,7 @@ for (const [name, r, s, parity] of [
       fresh.signature.s,
     !fresh.signature.yParity,
   ],
-  ['zero-r-both-limbs', 0n, fresh.signature.s, fresh.signature.yParity],
+  ['zero-r', 0n, fresh.signature.s, fresh.signature.yParity],
   [
     'wrong-parity',
     fresh.signature.r,
@@ -485,11 +412,16 @@ for (const [name, r, s, parity] of [
     !fresh.signature.yParity,
   ],
 ] as const) {
-  const calldata = [...validCall.calldata];
-  calldata.splice(7, 5, ...limbs(r), ...limbs(s), Number(parity).toString());
+  const calldata = [
+    ...validCall.calldata.slice(0, 2),
+    ...limbs(r),
+    ...limbs(s),
+    Number(parity).toString(),
+  ];
   await rejected(name, () => rawCall(0, 'link', calldata), 'AR_BAD_SIGNATURE');
 }
-matched('fresh-after-cancel', await a.submit([fresh]));
+assert.equal(await reader.getStarknetAddress(e, await block()), unlinked);
+matched('unchanged-request-still-links', await a.submit([fresh]));
 // SDK success classification survives a later transport read failure at the real receipt block.
 let failRead = false;
 const realTransport = transport(rpc);
@@ -517,10 +449,7 @@ assert.equal(outage.receipt.status, 'succeeded');
 assert.equal(outage.readback.status, 'unavailable');
 assert.equal(outage.receipt.blockHash, outage.readback.blockHash);
 results.push({ name: 'receipt-read-outage', result: outage });
-assert.equal(
-  await reader.getStarknetAddress(e, await block()),
-  accountAddress(hex('0x0')),
-);
+assert.equal(await reader.getStarknetAddress(e, await block()), unlinked);
 // A valid successful receipt is retained even when a faulty later read contradicts it.
 let mismatchRead = false;
 const mismatchingReader = createRegistryReader(deployment, {
@@ -543,76 +472,17 @@ const mismatchClient = createRegistryClient({
     },
   },
 });
-const mismatch = await mismatchClient.submit([
-  await sign(mismatchClient, 'link'),
-]);
+const mismatch = await mismatchClient.submit([await sign(mismatchClient)]);
 assert.equal(mismatch.receipt.status, 'succeeded');
 assert.equal(mismatch.readback.status, 'mismatch');
 assert.equal(mismatch.receipt.blockHash, mismatch.readback.blockHash);
 assert(await reader.isAssociated(e, accountA, mismatch.receipt.blockHash));
 results.push({ name: 'receipt-read-mismatch', result: mismatch });
-// Deliberate future nonce fixture bypasses the official client's current-nonce signer.
-const base = await a.prepareLink(ethereumAddress(wallet4.address));
-assert(base.operation === 'link');
-const futureTyped = {
-  ...base.typedData,
-  message: {
-    ...base.typedData.message,
-    ethereumNonce: (base.request.ethereumNonce + 1n).toString(),
-  },
-};
-const signature = parseSignature(
-  await wallet4.sign({ hash: typedDigest(futureTyped) }),
-);
-const request = {
-  ...base.request,
-  ethereumNonce: base.request.ethereumNonce + 1n,
-};
-
-const futureCalldata = [
-  request.ethereumAddress,
-  request.accountAddress,
-  ...limbs(request.ethereumNonce),
-  ...limbs(request.recipientNonce),
-  request.deadline.toString(),
-  ...limbs(signature.r),
-  ...limbs(signature.s),
-  Number(signature.yParity).toString(),
-];
-await rejected(
-  'deliberately-future-signature-initially-rejected',
-  () => rawCall(0, 'link', futureCalldata),
-  'AR_STALE_ETH_NONCE',
-);
-matched(
-  'advance-future-ethereum-nonce',
-  await c.submit([await sign(c, 'revoke', wallet4)]),
-);
-await rawCall(0, 'link', futureCalldata);
-assert(
-  await reader.isAssociated(
-    ethereumAddress(wallet4.address),
-    accountA,
-    await block(),
-  ),
-);
-results.push({
-  name: 'future-signature-becomes-current',
-  result: 'accepted; cancellation does not invalidate every future signature',
-});
-const failedStates: PreviewState[] = [];
-await loadAssociationPreview(
-  failingReader,
-  accountA,
-  await block(),
-  [e],
-  (state) => failedStates.push(state),
-);
-assert.equal(failedStates[0]?.status, 'loading');
-assert.equal(failedStates[1]?.status, 'error');
+const failed = await preview(accountA, failingReader);
+assert.equal(failed.status, 'error');
 const output = join(dirname(manifestPath), 'lifecycle-results.json');
 assert(
-  results.length >= 45,
+  results.length >= 43,
   'Integration must execute a nonempty complete case set',
 );
 writeFileSync(

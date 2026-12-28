@@ -35,19 +35,11 @@ class LocalReleaseTests(unittest.TestCase):
                 local.validate_config({**CONFIG, **extra})
 
     def test_invalid_config(self):
-        for key, values in {"schema_version": [True, 2], "ethereum_chain_id": [11155111, "1"], "account_chain_id": ["SN_MAIN"], "account_label": ["", "a" * 49, " Two", "Two  Words", "Two-words", "é", "Two\n"]}.items():
+        for key, values in {"schema_version": [True, 1], "account_chain_id": ["SN_MAIN", "0x534e5f4d41494e"]}.items():
             for value in values:
                 with self.subTest(key=key, value=value), self.assertRaises(ValueError):
                     local.validate_config({**CONFIG, key: value})
         self.assertEqual(local.validate_config(CONFIG), CONFIG)
-
-    def test_full_cairo_bytearray_label(self):
-        for label in ["A", "A" * 31, "A" * 48]:
-            data = local.constructor(local.validate_config({**CONFIG, "account_label": label}))
-            count = int(data[2])
-            decoded = b"".join(int(word).to_bytes(31, "big") for word in data[3:3 + count])
-            decoded += int(data[-2]).to_bytes(int(data[-1]), "big")
-            self.assertEqual(decoded.decode(), label)
 
     def test_exclusive_file_symlink_and_concurrent_creation(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -97,7 +89,7 @@ class LocalReleaseTests(unittest.TestCase):
                         yield evidence, {}, failed_readback
                     finally:
                         stopped.append(True)
-                plan = {"config": CONFIG, "identity": {"class_hash": "0x1"}, "constructor_calldata": [], "artifact_sha256": {}}
+                plan = {"config": CONFIG, "identity": {"class_hash": "0x1"}, "artifact_sha256": {}}
                 with patch.object(local, "local_deployment", failed_session), self.assertRaises(RuntimeError):
                     local.deploy(copy.deepcopy(plan), output)
                 self.assertEqual(stopped, [True])
@@ -129,8 +121,7 @@ class LocalReleaseTests(unittest.TestCase):
                 def identity_after_cleanup():
                     self.assertEqual(stopped, [True])
                     return current
-                plan = {"config": CONFIG, "identity": {"class_hash": "0x1"},
-                        "constructor_calldata": [], "artifact_sha256": {}, "source": initial}
+                plan = {"config": CONFIG, "identity": {"class_hash": "0x1"}, "artifact_sha256": {}, "source": initial}
                 with patch.object(local, "local_deployment", session), patch.object(local, "source_identity", side_effect=identity_after_cleanup), self.assertRaisesRegex(ValueError, "Source identity changed"):
                     local.deploy(plan, output)
                 self.assertFalse(output.exists())

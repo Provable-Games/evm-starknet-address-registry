@@ -239,12 +239,6 @@ jobs:
             .tools/integration-evidence/*/ConsumerForwarder-declare.stderr
             .tools/integration-evidence/*/ConsumerForwarder-deploy.stdout
             .tools/integration-evidence/*/ConsumerForwarder-deploy.stderr
-            .tools/integration-evidence/*/unsupported-chain-pair.stdout
-            .tools/integration-evidence/*/unsupported-chain-pair.stderr
-            .tools/integration-evidence/*/empty-label.stdout
-            .tools/integration-evidence/*/empty-label.stderr
-            .tools/integration-evidence/*/invalid-label.stdout
-            .tools/integration-evidence/*/invalid-label.stderr
             .tools/integration-evidence/*/lifecycle.stdout
             .tools/integration-evidence/*/lifecycle.stderr
             .tools/consumer-typescript/installation.json

@@ -1,45 +1,33 @@
 # Ethereum address association registry
 
-`EthereumAddressAssociationRegistry` is an immutable Starknet contract class that
-maps each Ethereum address to at most one Starknet account. An account can receive
-many links. The class has no owner, upgrade path, asset policy, or external account
+`EthereumAddressAssociationRegistry` is an immutable Starknet contract that maps each
+Ethereum address to at most one Starknet account. An account can be linked from many
+addresses. The contract has no owner, upgrade path, asset policy, or external account
 verifier.
 
-**Mainnet class hash:**
-[0x0125d11441d1e4971f3e327474fcd6878ca80c9941017cbacd643383ee227156](https://voyager.online/class/0x0125d11441d1e4971f3e327474fcd6878ca80c9941017cbacd643383ee227156).
-The class is declared on Starknet Mainnet. The [Mainnet instance](https://voyager.online/contract/0x00c865a977617dc70027c0a7b455ed5a34d1ad615267d8bf5359747a56b31337)
-uses the `Loot Survivor` label at
-`0x00c865a977617dc70027c0a7b455ed5a34d1ad615267d8bf5359747a56b31337`.
-Each deployed instance has its own address and state. A
-[Sepolia instance](https://github.com/Provable-Games/evm-starknet-address-registry/blob/main/deployments/sepolia.json)
-is recorded separately.
+The recorded [Mainnet and Sepolia deployments](https://github.com/Provable-Games/evm-starknet-address-registry/blob/main/deployments/README.md) are the previous registry version.
+They have a different interface, signed message, and class, and this source does not
+rebuild them. No deployment of this version is recorded yet.
 
 ## Interface
 
-| Operation                     | Authorization                                             | Effect                                               |
-| ----------------------------- | --------------------------------------------------------- | ---------------------------------------------------- |
-| `link`                        | Ethereum EIP-712 signature and destination account caller | Create an association                                |
-| `move`                        | Ethereum EIP-712 signature and new destination caller     | Change its destination                               |
-| `revoke`                      | Ethereum EIP-712 signature; any account may relay         | Remove an association, if present                    |
-| `unlink`                      | Current linked account caller                             | Remove an association                                |
-| `invalidate_pending_incoming` | Destination account caller                                | Advance nonce for that account/Ethereum-address pair |
+| Function                                      | Authorization                                                       | Effect                                              |
+| --------------------------------------------- | ------------------------------------------------------------------- | --------------------------------------------------- |
+| `link(ethereum_address, deadline, signature)` | Ethereum EIP-712 signature naming the calling account and its nonce | Link the address to the caller, replacing any link  |
+| `unlink(ethereum_address)`                    | Current linked account caller                                       | Remove the link                                     |
+| `is_associated(ethereum_address, account)`    | None                                                                | Whether this exact link exists, in one storage read |
+| `get_starknet_address(ethereum_address)`      | None                                                                | The linked account, or zero                         |
+| `get_nonce(ethereum_address)`                 | None                                                                | The nonce for the next signature                    |
 
-Read methods expose forward and reverse associations, nonces, the signing domain,
-and version. Reverse pages have a limit of 1–100; removal can reorder them, so
-clients should read all pages at one block. Failed calls leave storage unchanged
-and emit no events.
-
-The constructor takes `ethereum_chain_id: u256` and an immutable
-`account_label: ByteArray` of 1–48 ASCII bytes. The supported chain pairs are
-Ethereum `1` / `SN_MAIN` and Ethereum `11155111` / `SN_SEPOLIA`.
-Consumers should authenticate the deployed address, class hash, chain pair, and
-label before relying on a link.
+The constructor takes no arguments and accepts only `SN_MAIN` and `SN_SEPOLIA`.
+Failed calls leave storage unchanged and emit no events. A wallet cannot remove its
+own link; it can replace it by signing for another account. Consumers should
+authenticate the deployed address and class hash before relying on a link.
 
 The [protocol specification](https://github.com/Provable-Games/evm-starknet-address-registry/blob/main/protocol/spec.md)
-defines the exact statements, signatures, state transitions, and label grammar.
-The [compiler ABI and vectors](https://github.com/Provable-Games/evm-starknet-address-registry/blob/main/protocol/README.md)
-fix the approved signing revision
-`5beae0d4f74dfc4ed9cc664db98d28e5c4f5b96a`.
+defines the signed message, state transitions, and errors. The
+[compiler ABI and vectors](https://github.com/Provable-Games/evm-starknet-address-registry/blob/main/protocol/README.md)
+fix them for both the contract and SDK.
 
 ## Local checks
 
@@ -57,8 +45,8 @@ python3 scripts/run_cairo_tests.py
 ```
 
 The test wrapper rejects an empty Foundry suite. Tests cover the frozen vectors,
-authorization and rejection paths, nonce transitions, pagination, and state-model
-sequences. The [production inventory](https://github.com/Provable-Games/evm-starknet-address-registry/blob/main/contracts/production-inventory.json)
+authorization and rejection paths, nonce transitions, the exact storage work of each
+operation, and state-model sequences. The [production inventory](https://github.com/Provable-Games/evm-starknet-address-registry/blob/main/contracts/production-inventory.json)
 and [resource cases](https://github.com/Provable-Games/evm-starknet-address-registry/blob/main/contracts/resource-cases.json)
 record the coverage and measurement scope. To collect fresh evidence, use new
 output directories:

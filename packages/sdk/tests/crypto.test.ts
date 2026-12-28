@@ -5,7 +5,6 @@ import {
   ethereumAddress,
   feltHash,
   FELT_PRIME,
-  fromLimbs,
   hash32,
   limbs,
   nonzero,
@@ -18,7 +17,7 @@ import {
   authenticatePrepared,
   deployment,
   prepareRequest,
-  signingDomain,
+  networkName,
   typedDigest,
   walletTypedData,
 } from '../src/typed-data.js';
@@ -35,13 +34,7 @@ import {
   providerFailure,
   confirmationUnavailable,
 } from '../src/errors.js';
-import type {
-  BlockSnapshot,
-  Operation,
-  PreparedRequest,
-  Signature,
-  TrustedDeployment,
-} from '../src/protocol.js';
+import type { BlockSnapshot, Signature } from '../src/protocol.js';
 import { fixtures, fixtureState, firstFixture } from './fixtures.js';
 
 describe('independent frozen oracle parity (synthetic keys only)', () => {
@@ -55,15 +48,26 @@ describe('independent frozen oracle parity (synthetic keys only)', () => {
       expect(prepared.typedData.message.ethereumAddress).toBe(
         fixture.typed_data.message.ethereumAddress.toLowerCase(),
       );
-      expect(signingDomain(deployment).salt).toBe(fixture.hashes.salt);
-      expect(signingDomain(deployment).domainSeparator).toBe(
-        fixture.hashes.domain_separator,
+      expect(prepared.typedData.domain.salt).toBe(deployment.registryAddress);
+      expect(networkName(deployment.accountChainId)).toBe(
+        fixture.typed_data.message.network,
       );
+      expect(
+        hashStruct({
+          data: prepared.typedData.domain,
+          primaryType: 'EIP712Domain',
+          types: prepared.typedData.types,
+        }),
+      ).toBe(fixture.hashes.domain_separator);
       expect(prepared.digest).toBe(fixture.hashes.digest);
       expect(typedDigest(fixture.typed_data)).toBe(prepared.digest);
       expect(
         hashStruct({
-          data: prepared.typedData.message,
+          data: {
+            ...prepared.typedData.message,
+            nonce: prepared.request.nonce,
+            deadline: prepared.request.deadline,
+          },
           primaryType: prepared.typedData.primaryType,
           types: prepared.typedData.types,
         }),
@@ -88,8 +92,8 @@ describe('independent frozen oracle parity (synthetic keys only)', () => {
         ).toBe(signed.recoveredAddress);
         expect(signatureHex(signature)).toBe(fixture.signature.v_27_28);
       }
-      expect(encodeSigned(signed).calldata).toEqual(fixture.calldata.full);
-      expect(encodeSigned(signed).entrypoint).toBe(fixture.calldata.entrypoint);
+      expect(encodeSigned(signed).calldata).toEqual(fixture.calldata);
+      expect(encodeSigned(signed).entrypoint).toBe(fixture.entrypoint);
       expect(authenticatePrepared(prepared)).toEqual(prepared);
       expect(Object.isFrozen(prepared.typedData.types)).toBe(true);
       expect(walletTypedData(prepared.typedData)).not.toBe(prepared.typedData);
@@ -124,58 +128,45 @@ test('lossless address/integer boundaries and checksum validation', () => {
   for (const bad of ['01', '-1', '0x', '1.2', 1, FELT_PRIME.toString()])
     expect(() => rpcInteger(bad)).toThrow();
   const value = (1n << 255n) + 123n;
-  expect(fromLimbs(...limbs(value))).toBe(value);
-  expect(() => fromLimbs((1n << 128n).toString(), '0')).toThrow();
+  expect(limbs(value)).toEqual(['123', (1n << 127n).toString()]);
 });
-test('deployment, exact requests, inclusive deadline and operation constraints', () => {
+test('deployment, exact requests and inclusive deadline', () => {
   const { deployment: d, snapshot, prepared } = fixtureState(firstFixture());
   for (const patch of [
-    { accountLabel: '' },
-    { accountLabel: ' bad' },
-    { accountLabel: 'é' },
-    { accountLabel: 'x'.repeat(49) },
     { accountChainId: 1n },
-    { ethereumChainId: 2n },
     { classHash: ZERO_ACCOUNT },
     { registryAddress: ZERO_ACCOUNT },
-    { protocolRevision: 'old' },
     { abiSha256: 'old' },
     { extra: 1 },
   ])
-    expect(() => deployment({ ...d, ...patch } as TrustedDeployment)).toThrow();
-  expect(prepareRequest(d, snapshot, 'link').request.deadline).toBe(
+    expect(() => deployment({ ...d, ...patch })).toThrow();
+  expect(prepareRequest(d, snapshot).request.deadline).toBe(
     snapshot.timestamp + 900n,
   );
-  expect(
-    prepareRequest(d, snapshot, 'link', snapshot.timestamp).request.deadline,
-  ).toBe(snapshot.timestamp);
+  expect(prepareRequest(d, snapshot, snapshot.timestamp).request.deadline).toBe(
+    snapshot.timestamp,
+  );
   for (const deadline of [0n, snapshot.timestamp - 1n, 1n << 64n])
-    expect(() => prepareRequest(d, snapshot, 'link', deadline)).toThrow();
+    expect(() => prepareRequest(d, snapshot, deadline)).toThrow();
   expect(() =>
-    prepareRequest(d, { ...snapshot, timestamp: (1n << 64n) - 1n }, 'link'),
+    prepareRequest(d, { ...snapshot, timestamp: (1n << 64n) - 1n }),
   ).toThrow();
-  expect(() =>
-    prepareRequest(d, { ...snapshot, currentAccountAddress: word(1n) }, 'link'),
-  ).toThrow();
-  expect(() => prepareRequest(d, snapshot, 'move')).toThrow();
-  expect(() =>
-    prepareRequest(
-      d,
-      { ...snapshot, currentAccountAddress: snapshot.accountAddress },
-      'move',
-    ),
-  ).toThrow();
-  expect(() => prepareRequest(d, snapshot, 'wrong' as Operation)).toThrow();
+  // A link may replace another account or repeat the current one.
+  for (const current of [word(1n), snapshot.accountAddress])
+    expect(
+      prepareRequest(d, { ...snapshot, currentAccountAddress: current })
+        .typedData,
+    ).toEqual(prepareRequest(d, snapshot).typedData);
   for (const patch of [
     { ethereumAddress: '0x' + '0'.repeat(40) },
     { classHash: word(2n) },
-    { ethereumNonce: -1n },
-    { recipientNonce: 1n << 256n },
-    { signingDomain: { ...snapshot.signingDomain, linkStatement: 'lie' } },
-    { signingDomain: { ...snapshot.signingDomain, extra: 1 } },
+    { nonce: -1n },
+    { nonce: 1n << 64n },
+    { nonce: (1n << 64n) - 1n },
+    { extra: 1 },
   ])
     expect(() =>
-      prepareRequest(d, { ...snapshot, ...patch } as BlockSnapshot, 'link'),
+      prepareRequest(d, { ...snapshot, ...patch } as BlockSnapshot),
     ).toThrow();
   for (const patch of [
     { digest: word(1n) },
@@ -186,11 +177,9 @@ test('deployment, exact requests, inclusive deadline and operation constraints',
         message: { ...prepared.typedData.message, extra: true },
       },
     },
-    { request: { ...prepared.request, ethereumNonce: 1n } },
+    { request: { ...prepared.request, nonce: 1n } },
   ])
-    expect(() =>
-      authenticatePrepared({ ...prepared, ...patch } as PreparedRequest),
-    ).toThrow();
+    expect(() => authenticatePrepared({ ...prepared, ...patch })).toThrow();
   expect(typedDigest(prepared.typedData)).toBe(prepared.digest);
 });
 test('signature invalid lengths, scalars, parity and recovery are rejected', async () => {

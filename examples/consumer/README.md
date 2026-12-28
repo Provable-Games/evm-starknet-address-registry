@@ -13,5 +13,5 @@ separate authorization design.
 
 The [local integration suite](../../scripts/integration/README.md) deploys these
 examples with the production registry and exercises linked, unlinked, disallowed,
-zero-address, forwarded, moved, and revoked cases. This policy belongs to the
+zero-address, and forwarded calls, plus replaced, and removed links. This policy belongs to the
 consumer; the registry and SDK remain generic.

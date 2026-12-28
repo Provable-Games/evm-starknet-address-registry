@@ -1,9 +1,6 @@
 /** Runtime availability does not imply deployment or tested wallet compatibility. */
 export const SDK_STATUS = 'implemented' as const;
 export type {
-  AddressComparison,
-  CompareLinkedAddresses,
-  LinkedAddressSnapshot,
   ReadbackObservation,
   ReadbackResult,
   SubmissionResult,
@@ -17,19 +14,15 @@ export type {
   Hash32,
   Hex,
   LinkRequest,
-  MoveRequest,
-  Operation,
+  NetworkName,
   PreparedRequest,
-  ProtocolRevision,
   RegistryCall,
   RegistryClient,
   RegistryClientError,
   RegistryRevertCode,
   RegistryReader,
-  RevokeRequest,
   Signature,
   SignedRequest,
-  SigningDomain,
   TransactionReceipt,
   TrustedDeployment,
   TypedData,
@@ -38,7 +31,7 @@ export type {
 
 export { createRegistryClient } from './client.js';
 export type { RegistryClientOptions } from './client.js';
-export { createRegistryReader, compareLinkedAddresses } from './queries.js';
+export { createRegistryReader } from './queries.js';
 export type { RegistryTransport } from './queries.js';
 export {
   ethereumAddress,
@@ -46,12 +39,12 @@ export {
   feltHash,
   hash32,
   word,
+  ZERO_ACCOUNT,
 } from './addresses.js';
 export { parseSignature, recoverSigner, signatureHex } from './signature.js';
 export {
-  signingDomain,
+  networkName,
   typedDigest,
   walletTypedData,
-  PROTOCOL_REVISION,
   ABI_SHA256,
 } from './typed-data.js';

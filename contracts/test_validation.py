@@ -18,20 +18,15 @@ class CoverageGateTests(unittest.TestCase):
         self.root = Path(self.temp.name)
         source = self.root / 'contracts/src/registry.cairo'
         source.parent.mkdir(parents=True)
-        source.write_text("fn work() { do_work(); }\nfn get_version() { '1' }\n")
+        source.write_text("fn work() { do_work(); }\n")
         excluded = self.root / 'contracts/src/interface.cairo'
         excluded.write_text('pub struct Input { value: felt252 }\n')
         self.inventory = {
             'production_functions': {'contracts/src/registry.cairo': [
                 {'function': 'fixture::work', 'mapped': True},
-                {'function': 'fixture::get_version', 'mapped': False},
             ]},
             'excluded': {'contracts/src/interface.cairo': 'synthetic type only'},
             'excluded_source_sha256': {'contracts/src/interface.cairo': hashlib.sha256(excluded.read_bytes()).hexdigest()},
-            'unmapped_exception_request': {
-                'status': 'approved', 'function': 'fixture::get_version',
-                'source_sha256': hashlib.sha256(source.read_bytes()).hexdigest(),
-            },
         }
         for items in self.inventory['production_functions'].values():
             for item in items:
@@ -51,7 +46,7 @@ class CoverageGateTests(unittest.TestCase):
                      self.inventory if inventory is None else inventory, self.root)
 
     def test_complete_synthetic_inventory(self):
-        self.assertEqual(self.validate()['authored_functions'], 2)
+        self.assertEqual(self.validate()['authored_functions'], 1)
 
     def test_missing_production_file(self):
         with self.assertRaisesRegex(ValueError, 'file omitted'):
@@ -67,22 +62,10 @@ class CoverageGateTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Duplicate'):
             self.validate(self.report + self.report)
 
-    def test_pending_exception_fails(self):
-        inventory = copy.deepcopy(self.inventory)
-        inventory['unmapped_exception_request']['status'] = 'pending'
-        with self.assertRaisesRegex(ValueError, 'requires review'):
-            self.validate(inventory=inventory)
-
     def test_new_function_fails(self):
         path = self.root / 'contracts/src/registry.cairo'
         path.write_text(path.read_text() + 'fn forgotten() {}\n')
         with self.assertRaisesRegex(ValueError, 'function inventory'):
-            self.validate()
-
-    def test_changed_constant_body_fails(self):
-        path = self.root / 'contracts/src/registry.cairo'
-        path.write_text(path.read_text().replace("'1'", "calculate()"))
-        with self.assertRaisesRegex(ValueError, 'Exception source changed'):
             self.validate()
 
     def test_new_file_fails(self):
@@ -119,12 +102,11 @@ class CoverageGateTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'declarations and counters'):
             self.validate(self.report.replace('FNDA:1,fixture::work\n', ''))
 
-
     def test_restricted_visibility_and_modifier_functions_cannot_hide(self):
         for declaration in ['pub(crate) fn forgotten() {}', 'const fn forgotten() {}']:
             with self.subTest(declaration=declaration):
                 path = self.root / 'contracts/src/registry.cairo'
-                path.write_text("fn work() {}\nfn get_version() {}\n" + declaration)
+                path.write_text("fn work() {}\n" + declaration)
                 with self.assertRaisesRegex(ValueError, 'function inventory'):
                     self.validate()
 
@@ -205,10 +187,14 @@ class CoverageGateTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'fuzz test pointer has no eligible tests'):
             self.validate(inventory=inventory)
 
-    def test_improved_mapping_requires_explicit_recalibration(self):
-        report = self.report.replace('LF:1', 'FN:2,fixture::get_version\nFNDA:1,fixture::get_version\nLF:1').replace('FNF:1', 'FNF:2').replace('FNH:1', 'FNH:2')
-        with self.assertRaisesRegex(ValueError, 'now maps; review calibration'):
-            self.validate(report)
+    def test_unmapped_authored_function_fails(self):
+        path = self.root / 'contracts/src/registry.cairo'
+        path.write_text(path.read_text() + "fn constant() { '1' }\n")
+        inventory = copy.deepcopy(self.inventory)
+        items = inventory['production_functions']['contracts/src/registry.cairo']
+        items.append({**items[0], 'function': 'fixture::constant'})
+        with self.assertRaisesRegex(ValueError, 'missing from LCOV.*fixture::constant'):
+            self.validate(inventory=inventory)
 
 
 class ResourceInventoryTests(unittest.TestCase):
@@ -222,9 +208,15 @@ class ResourceInventoryTests(unittest.TestCase):
         validate_inventory(self.cases if cases is None else cases,
                            self.source if source is None else source)
 
-    def test_reviewed_56_cases_match_authored_tests(self):
+    def test_reviewed_cases_match_authored_tests(self):
         self.validate()
-        self.assertEqual(len(self.cases), 56)
+        self.assertEqual(len(self.cases), 8)
+
+    def test_link_check_is_one_read(self):
+        checks = [case for case in self.cases if case['operation'] == 'is_associated']
+        self.assertEqual(len(checks), 2)
+        for case in checks:
+            self.assertEqual((case['storage_reads'], case['storage_writes']), (1, 0))
 
     def test_empty_inventory_fails_before_trace_reads(self):
         with self.assertRaisesRegex(ValueError, 'nonempty'):
@@ -241,13 +233,13 @@ class ResourceInventoryTests(unittest.TestCase):
     def test_deleting_case_and_authored_test_still_fails(self):
         name = self.cases[0]['name']
         source = self.source.replace('fn ' + name + '(', 'fn removed_case(')
-        with self.assertRaisesRegex(ValueError, 'policy axes'):
+        with self.assertRaisesRegex(ValueError, 'required cases'):
             self.validate(self.cases[1:], source)
 
-    def test_policy_axis_mutation_fails(self):
+    def test_storage_count_mutation_fails(self):
         cases = copy.deepcopy(self.cases)
-        cases[-1]['expected'] = 'success'
-        with self.assertRaisesRegex(ValueError, 'policy axes') as raised:
+        cases[-1]['storage_reads'] += 1
+        with self.assertRaisesRegex(ValueError, 'required cases') as raised:
             self.validate(cases)
         from check_resources import CASE_INVENTORY_SHA256
         canonical = json.dumps(cases, sort_keys=True, separators=(',', ':')).encode()
@@ -255,7 +247,7 @@ class ResourceInventoryTests(unittest.TestCase):
         self.assertIn(f'computed {hashlib.sha256(canonical).hexdigest()}', str(raised.exception))
 
     def test_test_body_changed_without_inventory_fails(self):
-        source = self.source.replace('"Loot Survivor"', '"A"', 1)
+        source = self.source.replace('measure_link(None)', 'measure_unlink()', 1)
         with self.assertRaisesRegex(ValueError, 'test source changed') as raised:
             self.validate(source=source)
         from check_resources import CASE_TEST_SOURCE_SHA256
@@ -265,7 +257,7 @@ class ResourceInventoryTests(unittest.TestCase):
     def test_helper_scenario_mutation_fails(self):
         from check_resources import validate_inventory, CASE_HELPER_SOURCE_SHA256
         source = (Path(__file__).resolve().parent / 'tests/resource_helpers.cairo').read_text()
-        mutated = source.replace('index == position', 'index == 0')
+        mutated = source.replace('signature.r = 0', 'signature.s = 0')
         self.assertNotEqual(mutated, source)
         with self.assertRaisesRegex(ValueError, 'helper source changed') as raised:
             validate_inventory(self.cases, self.source, mutated)

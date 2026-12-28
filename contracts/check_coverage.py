@@ -71,7 +71,7 @@ def validate_policy(policy, inventory):
         'security': {'reliably_mapped_lines': 100, 'reliably_mapped_functions': 100,
                      'explicit_outcome_inventory': True},
         'branch_percentage': None,
-        'type_only_files': [],
+        'type_only_files': ['contracts/src/interface.cairo'],
     }
     if any(cairo.get(key) != value for key, value in frozen.items()):
         raise ValueError('Frozen Cairo coverage policy differs; explicit policy/gate review required')
@@ -198,9 +198,6 @@ def check(report, inventory, root=ROOT):
         declarations = authored_functions((root/name).read_text())
         if sorted(declarations) != sorted(item['function'].split('::')[-1] for item in items):
             raise ValueError(f'Authored function inventory differs: {name}')
-    exception = inventory['unmapped_exception_request']
-    if hashlib.sha256((root/'contracts/src/registry.cairo').read_bytes()).hexdigest() != exception['source_sha256']:
-        raise ValueError('Exception source changed; review the constant-only function again')
     seen_files, seen_functions, counts = set(), set(), {}
     for block in report.split('end_of_record'):
         lines = block.strip().splitlines()
@@ -228,15 +225,9 @@ def check(report, inventory, root=ROOT):
         counts[name] = {'mapped_lines': len(line_hits), 'hit_lines': len(line_hits), 'mapped_functions': len(function_hits), 'hit_functions': len(function_hits)}
     if seen_files != expected_files:
         raise ValueError('Required production file omitted from LCOV')
-    if not set(expected)-seen_functions:
-        raise ValueError('Previously unmapped constant function now maps; review calibration and remove exception')
-    if set(expected)-seen_functions != {exception['function']}:
-        raise ValueError('Missing authored functions beyond the single reviewed constant-body exception')
-    if any(not item['mapped'] for name,item in expected.values() if item['function'] != exception['function']):
-        raise ValueError('Unreviewed mapping exclusion')
-    if exception['status'] != 'approved':
-        raise ValueError('The specific unmapped-function exception still requires review')
-    return {'test_evidence':test_evidence,'files':counts,'authored_functions':len(expected),'mapped_functions':len(seen_functions),'unmapped_constant_function':exception['function'],'branch_coverage':None}
+    if set(expected) != seen_functions:
+        raise ValueError(f'Authored functions missing from LCOV: {sorted(set(expected)-seen_functions)}')
+    return {'test_evidence':test_evidence,'files':counts,'authored_functions':len(expected),'mapped_functions':len(seen_functions),'branch_coverage':None}
 
 def main():
     parser=argparse.ArgumentParser()

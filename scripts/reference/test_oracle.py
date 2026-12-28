@@ -13,7 +13,7 @@ spec.loader.exec_module(oracle)
 class OracleTests(unittest.TestCase):
     def setUp(self):
         self.abi = json.loads((oracle.ROOT / "protocol/abi.json").read_text())
-        self.vector = oracle.fixture((1, "SN_MAIN", "Starknet Mainnet"), "move", "Loot Survivor", True)
+        self.vector = oracle.fixture("SN_MAIN", True)
 
     def test_maintained_encoding_recovery_and_compiler_calldata_agree(self):
         oracle.check_abi_agreement(self.abi, [self.vector])
@@ -21,28 +21,36 @@ class OracleTests(unittest.TestCase):
     def test_normative_schema_document_catches_generator_drift(self):
         contents = (oracle.ROOT / "protocol/spec.md").read_text()
         oracle.check_schema_document(contents)
-        for original in [oracle.DOMAIN, oracle.TYPE_STRINGS["MoveAddress"],
-                         oracle.TEMPLATES["RevokeAssociation"], f"name: {oracle.DOMAIN_NAME}"]:
+        for original in [oracle.DOMAIN, oracle.LINK, "SN_MAIN: Starknet mainnet",
+                         f"name: {oracle.DOMAIN_NAME}"]:
             with self.subTest(original=original), self.assertRaisesRegex(ValueError, "protocol/spec.md"):
                 oracle.check_schema_document(contents.replace(original, original + " changed", 1))
 
-    def test_reordered_request_members_fail_agreement(self):
+    def test_reordered_inputs_and_signature_members_fail_agreement(self):
         abi = copy.deepcopy(self.abi)
-        request = next(item for item in abi if item.get("name") == "contracts::interface::MoveRequest")
-        request["members"][1], request["members"][2] = request["members"][2], request["members"][1]
+        interface = next(item for item in abi if item.get("name") == "contracts::interface::IAddressRegistry")
+        link = next(item for item in interface["items"] if item["name"] == "link")
+        link["inputs"][0], link["inputs"][1] = link["inputs"][1], link["inputs"][0]
+        with self.assertRaisesRegex(ValueError, "input names/order"):
+            oracle.check_abi_agreement(abi, [self.vector])
+        abi = copy.deepcopy(self.abi)
+        signature = next(item for item in abi if item.get("name", "").endswith("::Signature"))
+        signature["members"][0], signature["members"][1] = signature["members"][1], signature["members"][0]
         with self.assertRaisesRegex(ValueError, "serialization differs"):
             oracle.check_abi_agreement(abi, [self.vector])
 
     def test_wrong_limb_order_fails_agreement(self):
         vector = copy.deepcopy(self.vector)
-        vector["calldata"]["full"][3:5] = reversed(vector["calldata"]["full"][3:5])
+        vector["calldata"][2:4] = reversed(vector["calldata"][2:4])
         with self.assertRaisesRegex(ValueError, "serialization differs"):
             oracle.check_abi_agreement(self.abi, [vector])
 
-    def test_changed_domain_or_statement_changes_digest(self):
+    def test_changed_domain_or_message_changes_digest(self):
         original = self.vector["typed_data"]
-        for section, field, value in [("domain", "chainId", "11155111"), ("domain", "salt", "0x" + "00" * 32),
-                                      ("message", "statement", original["message"]["statement"] + " ")]:
+        for section, field, value in [("domain", "version", "2"), ("domain", "salt", "0x" + "00" * 32),
+                                      ("message", "network", "Starknet Sepolia"), ("message", "nonce", "1"),
+                                      ("message", "starknetAccount", "0x" + "01" * 32),
+                                      ("message", "deadline", "1")]:
             modified = copy.deepcopy(original)
             modified[section][field] = value
             encoded = oracle.encode_typed_data(full_message=modified)
@@ -52,33 +60,22 @@ class OracleTests(unittest.TestCase):
             self.assertNotEqual(oracle.KEYS.ecdsa_recover(digest, signature).to_checksum_address(),
                                 self.vector["signature"]["recovered_address"])
 
-    def test_unsigned_inputs_and_calldata_cannot_drift(self):
-        vectors = [oracle.unsigned_fixture((1, "SN_MAIN", "Starknet Mainnet"), name)
-                   for name in ["unlink", "invalidate_pending_incoming"]]
-        oracle.check_unsigned_agreement(self.abi, vectors)
-        for name in ["unlink", "invalidate_pending_incoming"]:
-            for change in ["name", "arity", "type"]:
-                abi = copy.deepcopy(self.abi)
-                interface = next(entry for entry in abi if entry.get("name") == "contracts::interface::IAddressRegistry")
-                method = next(item for item in interface["items"] if item["name"] == name)
-                if change == "arity":
-                    method["inputs"].append(copy.deepcopy(method["inputs"][0]))
-                else:
-                    method["inputs"][0][change] = "wrong" if change == "name" else "core::felt252"
-                with self.subTest(name=name, change=change), self.assertRaisesRegex(ValueError, "Unsigned entrypoint"):
-                    oracle.check_unsigned_agreement(abi, vectors)
-        for key, value in [("entrypoint", "stale_name"), ("calldata", ["0"])]:
-            changed = copy.deepcopy(vectors)
-            changed[0][key] = value
-            with self.assertRaisesRegex(ValueError, "Unsigned"):
-                oracle.check_unsigned_agreement(self.abi, changed)
-
-    def test_bytearray_boundaries_preserve_all_bytes(self):
-        for size in [1, 30, 31, 32, 48]:
-            encoded = list(map(int, oracle.byte_array_felts("A" * size)))
-            decoded = b"".join(value.to_bytes(31, "big") for value in encoded[1:1 + encoded[0]])
-            decoded += encoded[-2].to_bytes(encoded[-1], "big")
-            self.assertEqual(decoded, b"A" * size)
+    def test_unlink_inputs_and_calldata_cannot_drift(self):
+        vector = oracle.unlink_fixture("SN_MAIN")
+        oracle.check_abi_agreement(self.abi, [vector])
+        for change, value in [("name", "wrong"), ("arity", None), ("type", "core::felt252"), ("type", "core::bool")]:
+            abi = copy.deepcopy(self.abi)
+            interface = next(entry for entry in abi if entry.get("name") == "contracts::interface::IAddressRegistry")
+            method = next(item for item in interface["items"] if item["name"] == "unlink")
+            if change == "arity":
+                method["inputs"].append(copy.deepcopy(method["inputs"][0]))
+            else:
+                method["inputs"][0][change] = value
+            with self.subTest(change=change, value=value), self.assertRaises(ValueError):
+                oracle.check_abi_agreement(abi, [vector])
+        vector["calldata"] = ["0"]
+        with self.assertRaisesRegex(ValueError, "serialization differs"):
+            oracle.check_abi_agreement(self.abi, [vector])
 
 
 if __name__ == "__main__":

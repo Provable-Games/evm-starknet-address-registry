@@ -1,17 +1,17 @@
 # EVM–Starknet Address Registry
 
-An immutable Starknet registry and TypeScript SDK for associating Ethereum addresses
-with Starknet accounts. Each Ethereum address has at most one active destination in a
-registry; a Starknet account can receive links from many Ethereum addresses.
+An immutable Starknet registry and TypeScript SDK for linking Ethereum addresses to
+Starknet accounts. Each Ethereum address has at most one linked account; an account
+can be linked from many Ethereum addresses.
 
-The [Starknet Mainnet registry](https://voyager.online/contract/0x00c865a977617dc70027c0a7b455ed5a34d1ad615267d8bf5359747a56b31337) uses the `Loot Survivor`
-label at `0x00c865a977617dc70027c0a7b455ed5a34d1ad615267d8bf5359747a56b31337`.
+A link needs an EIP-712 signature from the Ethereum wallet and a call from the
+Starknet account it names. A nonce and deadline prevent replay. Signing again for
+another account replaces the link, and the linked account can remove it. Checking a
+link takes one storage read. Asset and application policy remain with consumers.
 
-Ethereum signatures authorize link, move, and revoke requests. The destination
-account authorizes incoming links and moves; the linked account can unlink, and an
-account can cancel its pending incoming consent. Nonces prevent replay. The registry
-provides lookup and pagination, while asset and application policy remain with
-consumers.
+The recorded [Mainnet and Sepolia deployments](deployments/README.md) are the previous registry version.
+They have a different interface, signed message, and class, and this source does not
+rebuild them. No deployment of this version is recorded yet.
 
 ## Repository guide
 

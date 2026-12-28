@@ -67,7 +67,6 @@ def produce():
             raise ValueError("Test and production registry ABI differ")
     provenance = {
         "schema_version": 1, "status": "production implementation of the frozen interface",
-        "approved_signing_revision": "5beae0d4f74dfc4ed9cc664db98d28e5c4f5b96a",
         "module_path": MODULE, "scarb": manifest["versions"]["scarb"],
         "cairo": manifest["versions"]["cairo"], "abi_sha256": hashlib.sha256(abi).hexdigest(),
         "serialization": "UTF-8 JSON, two-space indentation, original compiler array/key order, final LF",

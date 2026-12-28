@@ -1,40 +1,39 @@
 import {
-  compareLinkedAddresses,
+  ZERO_ACCOUNT,
+  accountAddress,
   type AccountAddress,
-  type AddressComparison,
   type EthereumAddress,
   type Hash32,
   type RegistryReader,
 } from '@provable-games/evm-starknet-address-registry';
 
-/** Render this discriminated state; a read failure never becomes an empty list. */
+/** Render this discriminated state; a read failure never becomes "unlinked". */
 export type PreviewState =
   | { readonly status: 'loading' }
   | { readonly status: 'error'; readonly error: unknown }
+  | { readonly status: 'unlinked' }
+  | { readonly status: 'linked' }
   | {
-      readonly status: 'ready';
-      readonly comparison: AddressComparison;
-      readonly promptRegistration: boolean;
-      readonly canAddWallet: true;
+      /** Linking this account would replace linkedAccount. */
+      readonly status: 'linked-elsewhere';
+      readonly linkedAccount: AccountAddress;
     };
 
 /** Obtain blockHash from the application's concrete-block transport first. */
 export async function loadAssociationPreview(
   reader: RegistryReader,
   account: AccountAddress,
+  ethereum: EthereumAddress,
   blockHash: Hash32,
-  allowed: readonly EthereumAddress[],
   render: (state: PreviewState) => void,
 ): Promise<void> {
   render({ status: 'loading' });
   try {
-    const snapshot = await reader.listAllEthereumAddresses(account, blockHash);
-    render({
-      status: 'ready',
-      comparison: compareLinkedAddresses(snapshot, allowed),
-      promptRegistration: snapshot.ethereumAddresses.length === 0,
-      canAddWallet: true,
-    });
+    const linkedAccount = await reader.getStarknetAddress(ethereum, blockHash);
+    if (linkedAccount === ZERO_ACCOUNT) render({ status: 'unlinked' });
+    else if (linkedAccount === accountAddress(account))
+      render({ status: 'linked' });
+    else render({ status: 'linked-elsewhere', linkedAccount });
   } catch (error) {
     render({ status: 'error', error });
   }

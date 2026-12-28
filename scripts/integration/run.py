@@ -14,20 +14,18 @@ from server import local_server
 ROOT = Path(__file__).resolve().parents[2]
 
 @contextmanager
-def local_deployment(*, registry_only=False, constructor_calldata=None, expected_class_hash=None):
+def local_deployment(*, registry_only=False, expected_class_hash=None):
     """Fresh owned devnet; yields private evidence, deployment data and bounded command runner.
 
     Callers must finish their reads inside the context. This is local test tooling only.
     """
-    if constructor_calldata is None:
-        constructor_calldata = ["11155111", "0", "0", hex(int.from_bytes(b"Local Registry", "big")), "14"]
     EVIDENCE_PARENT = ROOT / ".tools/integration-evidence"
     EVIDENCE_PARENT.mkdir(parents=True, exist_ok=True)
     EVIDENCE = Path(tempfile.mkdtemp(prefix="run-", dir=EVIDENCE_PARENT))
     EVIDENCE.chmod(0o700)
     commands = []
 
-    def run(args, name, cwd=ROOT, rejection=None):
+    def run(args, name, cwd=ROOT):
         commands.append(args)
         (EVIDENCE / "commands.json").write_text(json.dumps(commands, indent=2))
         result = subprocess.run(args, cwd=cwd, text=True, capture_output=True, check=False, timeout=180)
@@ -36,10 +34,6 @@ def local_deployment(*, registry_only=False, constructor_calldata=None, expected
         print(name, "exit", result.returncode, flush=True)
         if result.stderr:
             print(result.stderr, end="", flush=True)
-        if rejection:
-            assert result.returncode != 0, f"{name} unexpectedly succeeded"
-            assert rejection in result.stdout + result.stderr, f"{name}: unexpected failure"
-            return result.stdout
         if result.returncode:
             raise RuntimeError(f"{name} failed; inspect {EVIDENCE}")
         return result.stdout
@@ -109,7 +103,7 @@ def local_deployment(*, registry_only=False, constructor_calldata=None, expected
         base = ["sncast", "--accounts-file", accounts, "--account", "integration", "--json", "--wait"]
         deployed = {}
         contracts = [
-            ("EthereumAddressAssociationRegistry", ROOT / "contracts", constructor_calldata),
+            ("EthereumAddressAssociationRegistry", ROOT / "contracts", []),
             ("AssociationConsumer", ROOT / "examples/consumer", None),
             ("ConsumerForwarder", ROOT / "examples/consumer", []),
         ]
@@ -133,15 +127,6 @@ def local_deployment(*, registry_only=False, constructor_calldata=None, expected
                 assert int(transaction["version"], 16) == 3
                 receipt = rpc("starknet_getTransactionReceipt", {"transaction_hash": transaction_hash})
                 assert receipt["execution_status"] == "SUCCEEDED"
-        klass = deployed["EthereumAddressAssociationRegistry"]["class_hash"]
-        rejections = [
-            ("unsupported-chain-pair", ["1", "0", "0", "0x41", "1"], "AR_BAD_CHAIN_PAIR"),
-            ("empty-label", ["11155111", "0", "0", "0", "0"], "AR_BAD_LABEL"),
-            ("invalid-label", ["11155111", "0", "0", "0x21", "1"], "AR_BAD_LABEL"),
-        ]
-        for name, calldata, reason in ([] if registry_only else rejections):
-            run(base + ["deploy", "--class-hash", klass, "--salt", "20260999", "--url", url,
-                        "--constructor-calldata", *calldata], name, ROOT / "contracts", rejection=reason)
         manifest = {"url": url, "chain_id": chain, "rpc_version": "0.10.2", "seed": 20260907,
                     "source_dirty": bool(subprocess.check_output(["git", "status", "--porcelain"], cwd=ROOT)),
                     "source_revision": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),

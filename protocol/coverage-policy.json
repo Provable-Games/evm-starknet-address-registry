@@ -6,14 +6,10 @@
     "security": { "reliably_mapped_lines": 100, "reliably_mapped_functions": 100, "explicit_outcome_inventory": true },
     "branch_percentage": null,
     "planned_production_files": {
-      "contracts/src/registry.cairo": "security: constructor, every entrypoint, state transitions, authorization",
-      "contracts/src/state.cairo": "security: forward/reverse membership, checked counters and nonces",
-      "contracts/src/eip712.cairo": "security: domain, exact types, string/word encoding and digest",
-      "contracts/src/signature.cairo": "security: low-s, parity, recovery and claimed signer",
-      "contracts/src/labels.cairo": "security: immutable label grammar, bounds and statement construction",
-      "contracts/src/interface.cairo": "security: frozen public types and strict canonical Signature serialization/deserialization"
+      "contracts/src/registry.cairo": "security: constructor, every entrypoint, signature checks, state transitions, authorization",
+      "contracts/src/eip712.cairo": "security: domain, exact type, network name, word encoding and digest"
     },
-    "type_only_files": [],
+    "type_only_files": ["contracts/src/interface.cairo"],
     "raw_evidence": ["fresh per-test coverage traces", "raw LCOV or Cobertura", "audited production attribution", "explicit file/function and success/rejection outcome inventory"]
   },
   "sdk": {
@@ -41,7 +37,7 @@
       "packages/sdk/src/signature.ts": "security: conventional/compact parsing, low-s, recovery and signer equality",
       "packages/sdk/src/client.ts": "security: caller/network/nonce/deadline authorization and submission revalidation",
       "packages/sdk/src/adapters.ts": "security: selected-provider signing, active attempt events and cancellation",
-      "packages/sdk/src/queries.ts": "security: deployment authentication, native decoding, pinned reads and pagination",
+      "packages/sdk/src/queries.ts": "security: deployment authentication, native decoding and pinned reads",
       "packages/sdk/src/errors.ts": "security: structured errors, trusted error identity and retained provider diagnostics",
       "packages/sdk/src/index.ts": "security: explicit public exports; availability marker is not registry behavior evidence"
     },
@@ -66,14 +62,10 @@
     "Type-only and generated dispatcher/test-helper attribution must be audited separately from production behavior."
   ],
   "resource_cases": {
-    "operations": ["link", "move", "unlink", "revoke-linked", "revoke-unlinked", "invalidate_pending_incoming", "get_ethereum_addresses"],
-    "page_limits": [1, 100, 0, 101],
-    "page_limit_outcomes": { "1": "success", "100": "success", "0": "rejection", "101": "rejection" },
-    "reverse_collection_sizes": [0, 1, 2, 10, 100, 1000],
-    "removal_positions": ["first", "middle", "last"],
-    "label_byte_lengths": [1, 30, 31, 32, 48],
-    "outcomes": ["success", "isolated validation rejection", "counter overflow", "nonce overflow"],
-    "measurements": ["L1 gas", "L1 data gas", "L2 gas", "steps where reported", "storage work versus collection size"],
+    "operations": ["link", "unlink", "is_associated", "get_starknet_address", "get_nonce"],
+    "outcomes": ["success", "isolated validation rejection"],
+    "storage_reads_per_link_check": 1,
+    "measurements": ["L1 gas", "L1 data gas", "L2 gas", "steps where reported", "exact storage reads and writes"],
     "fee_ceiling": null
   }
 }

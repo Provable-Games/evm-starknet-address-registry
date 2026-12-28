@@ -8,13 +8,12 @@ import re
 ROOT = Path(__file__).resolve().parents[1]
 
 
-# Resource inventory revision 1: the 56 reviewed scenarios cover the policy axes
-# without inventing impossible combinations (for example unlinking an empty set).
+# Resource inventory revision 2: every operation the game calls, with its exact storage work.
 # Changes require explicit inventory/source review and a new measured baseline.
-CASE_INVENTORY_SHA256 = '49ea7802d491f69049f071eb10073a78b8ce0d7306a2386c8da832cbf6e7f595'
-CASE_TEST_SOURCE_SHA256 = '5dc79a0a1547e21e30e2ec1ad08916775ad1e98045ecc58cb41143edce5065ec'
+CASE_INVENTORY_SHA256 = '85fe786030f589374e72d4da5c41386c93548f5597a97f787971213469048119'
+CASE_TEST_SOURCE_SHA256 = 'b29156fd376d27b20011748596e740adccd04d14141d10ca97f78b6bd2cbd9ca'
 
-CASE_HELPER_SOURCE_SHA256 = 'f5b5489b2acc98528f161d76c143e353daf95e9dd216f99cf224e4d0a9266d37'
+CASE_HELPER_SOURCE_SHA256 = '63a0b2facead5deae86d964634cc616e51dd6d5a19bcfb7803d78863bb00864e'
 
 def validate_inventory(cases, source, helper_source=None):
     if helper_source is None:
@@ -26,13 +25,13 @@ def validate_inventory(cases, source, helper_source=None):
     if not isinstance(cases, list) or not cases:
         raise ValueError('Resource inventory must be a nonempty list')
     names = []
-    fields = {'name', 'operation', 'scenario', 'size', 'position', 'label_length', 'limit', 'expected'}
+    fields = {'name', 'operation', 'expected', 'storage_reads', 'storage_writes'}
     for case in cases:
         if not isinstance(case, dict) or set(case) != fields:
             raise ValueError('Resource case fields differ from the reviewed schema')
         if not isinstance(case['name'], str) or not re.fullmatch(r'resource_[a-z0-9_]+', case['name']):
             raise ValueError('Invalid resource test function name')
-        for field in ['size', 'position', 'label_length', 'limit']:
+        for field in ['storage_reads', 'storage_writes']:
             if type(case[field]) is not int or case[field] < 0:
                 raise ValueError(f'Invalid resource case integer: {field}')
         names.append(case['name'])
@@ -44,7 +43,7 @@ def validate_inventory(cases, source, helper_source=None):
     canonical = json.dumps(cases, sort_keys=True, separators=(',', ':')).encode()
     inventory_sha256 = hashlib.sha256(canonical).hexdigest()
     if inventory_sha256 != CASE_INVENTORY_SHA256:
-        raise ValueError('Reviewed resource inventory changed; required policy axes need explicit revision review; '
+        raise ValueError('Reviewed resource inventory changed; required cases need explicit revision review; '
                          f'expected {CASE_INVENTORY_SHA256}, computed {inventory_sha256}')
     source_sha256 = hashlib.sha256(source.encode()).hexdigest()
     if source_sha256 != CASE_TEST_SOURCE_SHA256:
@@ -77,11 +76,14 @@ def main():
             row[mode] = resource
         if row['steps']['vm_resources']['n_steps'] <= 0:
             raise ValueError('Missing positive Cairo-step measurement')
-        for syscall in ['StorageRead', 'StorageWrite']:
+        for syscall, field in [('StorageRead', 'storage_reads'), ('StorageWrite', 'storage_writes')]:
             counts = [row[mode]['syscall_counter'].get(syscall, {}).get('call_count', 0)
                       for mode in ['gas', 'steps']]
             if counts[0] != counts[1]:
                 raise ValueError('Storage work differs between resource measurement modes')
+            if counts[0] != case[field]:
+                raise ValueError(f'Storage work differs from the reviewed count: {case["name"]} {syscall} '
+                                 f'expected {case[field]}, measured {counts[0]}')
         block = next((part for part in log.split('[PASS] ') if part.startswith('contracts_integrationtest::test_resources::' + case['name'] + ' ')), None)
         if block is None:
             raise ValueError('Missing passing resource case in log')
@@ -100,23 +102,8 @@ def main():
         else:
             row['operation_l2_gas_estimate'] = None
         records.append(row)
-    # Count-preserving invariance: last-element removal has a separately bounded cheaper path.
-    for operation in ['link','move','unlink','revoke','invalidate_pending_incoming']:
-        selected = [r for r in records if r['operation'] == operation and r['name'].endswith('_first') and r['size'] >= 2]
-        groups = {}
-        for row in selected:
-            group = 'unlinked' if 'unlinked' in row['name'] else 'linked'
-            counts = tuple(row['gas']['syscall_counter'].get(k, {}).get('call_count',0) for k in ['StorageRead','StorageWrite'])
-            if group in groups and groups[group] != counts:
-                raise ValueError(f'Storage work grows with membership size: {operation} {group}')
-            groups[group] = counts
-    for row in records:
-        if row['operation'] == 'get_ethereum_addresses' and row['expected'] == 'success':
-            reads = row['gas']['syscall_counter']['StorageRead']['call_count']
-            if reads != 1 + min(row['size'], row['limit']):
-                raise ValueError('Pagination must read count plus only returned entries')
     args.output.write_text(json.dumps({'profile':'dev','scope':'Each trace selects exactly one named registry call; whole-test estimates include constructor and fixture setup. Gas trace field gas_consumed is Sierra gas; operation_l2_gas_estimate is Foundry gas-report L2 estimate. No network fee claim. Reverted operation L2 table may be unavailable.','cases':records},indent=2)+'\n')
-    print(f'Verified {len(records)} resource cases, constant mutation storage work and bounded pagination')
+    print(f'Verified {len(records)} resource cases, each with its reviewed storage work')
 
 if __name__ == '__main__':
     main()

@@ -1,107 +1,70 @@
-//! Test-only state seeding separates collection size from setup transaction costs.
+//! Test-only setup; the resource report isolates the one named registry call.
 use contracts::interface::{
     IAddressRegistryDispatcher, IAddressRegistryDispatcherTrait, IAddressRegistrySafeDispatcher,
     IAddressRegistrySafeDispatcherTrait,
 };
-use snforge_std::cheatcodes::storage::{map_entry_address, store};
 use snforge_std::start_cheat_caller_address;
 use starknet::ContractAddress;
-use crate::helpers::{deploy, eth, link_request, move_request, revoke_request};
-fn seed(registry: ContractAddress, account: felt252, size: u32, target: bool, position: u32) {
-    store(
-        registry,
-        map_entry_address(selector!("ethereum_count"), array![account].span()),
-        array![size.into()].span(),
-    );
-    for index in 0..size {
-        let ethereum: felt252 = if target && index == position {
-            eth(1).into()
-        } else {
-            0x10000 + account * 10000 + index.into()
-        };
-        store(
-            registry,
-            map_entry_address(
-                selector!("ethereum_addresses"), array![account, index.into()].span(),
-            ),
-            array![ethereum].span(),
+use starknet::secp256_trait::Signature;
+use crate::helpers::{DEADLINE, deploy, eth, link, message, sign_message};
+
+pub const A: ContractAddress = 111.try_into().unwrap();
+pub const B: ContractAddress = 222.try_into().unwrap();
+
+fn setup() -> IAddressRegistryDispatcher {
+    IAddressRegistryDispatcher { contract_address: deploy('SN_MAIN') }
+}
+fn signed(registry: ContractAddress) -> Signature {
+    let signature = sign_message(1, message(registry, 'SN_MAIN', 1, A));
+    start_cheat_caller_address(registry, A);
+    signature
+}
+/// The setup's own link is also named `link`, so a replaced link is seeded in storage.
+pub fn measure_link(previous: Option<ContractAddress>) {
+    let registry = setup();
+    if let Some(previous) = previous {
+        let ethereum: felt252 = eth(1).into();
+        snforge_std::store(
+            registry.contract_address,
+            snforge_std::map_entry_address(selector!("accounts"), array![ethereum].span()),
+            array![previous.into()].span(),
         );
-        store(
-            registry,
-            map_entry_address(selector!("ethereum_index_plus_one"), array![ethereum].span()),
-            array![(index + 1).into()].span(),
-        );
-        store(
-            registry,
-            map_entry_address(selector!("ethereum_to_starknet"), array![ethereum].span()),
-            array![account].span(),
-        );
-    };
+    }
+    let signature = signed(registry.contract_address);
+    registry.link(eth(1), DEADLINE, signature);
 }
 #[feature("safe_dispatcher")]
-pub fn benchmark(operation: u8, size: u32, position: u32, label: ByteArray, limit: u32) {
-    let registry = deploy('SN_SEPOLIA', 11155111, label);
-    let reader = IAddressRegistryDispatcher { contract_address: registry };
-    let safe = IAddressRegistrySafeDispatcher { contract_address: registry };
-    let a = 111.try_into().unwrap();
-    let b = 222.try_into().unwrap();
-    seed(registry, 111, size, operation >= 1 && operation <= 3, position);
-    if operation == 1 {
-        seed(registry, 222, size, false, 0);
-    }
-    start_cheat_caller_address(registry, a);
-    if operation >= 7 {
-        if operation == 7 {
-            let e: felt252 = eth(1).into();
-            store(
-                registry,
-                map_entry_address(selector!("ethereum_nonce"), array![e].span()),
-                array![0xffffffffffffffffffffffffffffffff, 0xffffffffffffffffffffffffffffffff]
-                    .span(),
-            );
-        } else if operation == 8 {
-            store(
-                registry,
-                map_entry_address(selector!("ethereum_count"), array![111].span()),
-                array![18446744073709551615].span(),
-            );
-        }
-        let (request, mut signature) = link_request(registry, 1, a);
-        if operation == 9 {
-            signature.r = 0;
-        }
-        let failure = safe.link(request, signature).unwrap_err();
-        let expected = if operation == 7 {
-            'AR_NONCE_OVERFLOW'
-        } else if operation == 8 {
-            'AR_COUNT_OVERFLOW'
-        } else {
-            'AR_BAD_SIGNATURE'
-        };
-        assert(*failure.at(0) == expected, 'RESOURCE_VALIDATION');
-    } else if operation == 0 {
-        let (request, signature) = link_request(registry, 1, a);
-        reader.link(request, signature);
-    } else if operation == 1 {
-        let (request, signature) = move_request(registry, 1, b);
-        start_cheat_caller_address(registry, b);
-        reader.move(request, signature);
-    } else if operation == 2 {
-        reader.unlink(eth(1));
-    } else if operation == 3 || operation == 4 {
-        let (request, signature) = revoke_request(registry, 1);
-        reader.revoke(request, signature);
-    } else if operation == 5 {
-        reader.invalidate_pending_incoming(eth(1));
-    } else if limit == 0 || limit > 100 {
-        let result = safe.get_ethereum_addresses(a, 0, limit);
-        assert(*result.unwrap_err().at(0) == 'AR_BAD_PAGE_LIMIT', 'RESOURCE_REJECT');
-    } else {
-        let result = reader.get_ethereum_addresses(a, 0, limit);
-        assert(result.len() == if size < limit {
-            size
-        } else {
-            limit
-        }, 'RESOURCE_PAGE');
-    }
+pub fn measure_rejected_link() {
+    let registry = setup();
+    let mut signature = signed(registry.contract_address);
+    signature.r = 0;
+    let safe = IAddressRegistrySafeDispatcher { contract_address: registry.contract_address };
+    let failure = safe.link(eth(1), DEADLINE, signature).unwrap_err();
+    assert(*failure.at(0) == 'AR_BAD_SIGNATURE', 'RESOURCE_REJECT');
+}
+pub fn measure_unlink() {
+    let registry = setup();
+    link(registry.contract_address, 'SN_MAIN', 1, A);
+    registry.unlink(eth(1));
+}
+pub fn measure_check(candidate: ContractAddress) {
+    let registry = setup();
+    link(registry.contract_address, 'SN_MAIN', 1, A);
+    assert(registry.is_associated(eth(1), candidate) == (candidate == A), 'RESOURCE_CHECK');
+}
+pub fn measure_lookup() {
+    let registry = setup();
+    link(registry.contract_address, 'SN_MAIN', 1, A);
+    assert(registry.get_starknet_address(eth(1)) == A, 'RESOURCE_LOOKUP');
+}
+/// Signing a link reads the nonce too, so this case seeds storage instead of linking.
+pub fn measure_nonce() {
+    let registry = setup();
+    let ethereum: felt252 = eth(1).into();
+    snforge_std::store(
+        registry.contract_address,
+        snforge_std::map_entry_address(selector!("nonces"), array![ethereum].span()),
+        array![7].span(),
+    );
+    assert(registry.get_nonce(eth(1)) == 7, 'RESOURCE_NONCE');
 }

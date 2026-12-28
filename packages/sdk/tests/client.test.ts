@@ -23,8 +23,6 @@ function wallet(fixture = firstFixture()) {
       await Promise.resolve();
       if (method === 'eth_accounts')
         return [state.prepared.request.ethereumAddress];
-      if (method === 'eth_chainId')
-        return '0x' + state.deployment.ethereumChainId.toString(16);
       if (method === 'eth_signTypedData_v4') return fixture.signature.v_27_28;
       throw new Error('Unexpected mocked wallet method');
     }),
@@ -42,14 +40,10 @@ for (const fixture of fixtures)
     const m = mocks(fixture),
       client = createRegistryClient(m),
       w = wallet(fixture);
-    const operation = m.prepared.operation;
-    const prepared = await (
-      operation === 'link'
-        ? client.prepareLink.bind(client)
-        : operation === 'move'
-          ? client.prepareMove.bind(client)
-          : client.prepareRevoke.bind(client)
-    )(m.snapshot.ethereumAddress, m.prepared.request.deadline);
+    const prepared = await client.prepareLink(
+      m.snapshot.ethereumAddress,
+      m.prepared.request.deadline,
+    );
     expect(prepared).toEqual(m.prepared);
     const signed = await client.sign(prepared, w.provider);
     expect(signed).toEqual(m.signed);
@@ -62,17 +56,14 @@ for (const fixture of fixtures)
       JSON.stringify(fixture.typed_data),
     ]);
     await client.validate(signed);
-    expect(client.encode(signed).calldata).toEqual(fixture.calldata.full);
+    expect(client.encode(signed).calldata).toEqual(fixture.calldata);
     vi.mocked(m.account.wait).mockImplementation(async (hash) => {
       await Promise.resolve();
       vi.mocked(m.reader.getStarknetAddress).mockResolvedValue(
-        operation === 'revoke' ? ZERO_ACCOUNT : m.snapshot.accountAddress,
+        word(BigInt(fixture.expected.account_after)),
       );
-      vi.mocked(m.reader.getEthereumNonce).mockResolvedValue(
-        m.snapshot.ethereumNonce + 1n,
-      );
-      vi.mocked(m.reader.getRecipientNonce).mockResolvedValue(
-        m.snapshot.recipientNonce + 1n,
+      vi.mocked(m.reader.getNonce).mockResolvedValue(
+        BigInt(fixture.expected.nonce_after),
       );
       return {
         transactionHash: hash,
@@ -90,37 +81,6 @@ for (const fixture of fixtures)
       expect(args[1]).toBe(word(77n));
   });
 
-test('revocation prepares and signs without native account access; submission needs a relay', async () => {
-  const fixture = fixtures.find(
-    (value) => value.typed_data.primaryType === 'RevokeAssociation',
-  );
-  if (!fixture) throw new Error('Missing revoke fixture');
-  const m = mocks(fixture),
-    w = wallet(fixture),
-    client = createRegistryClient(m);
-  m.account.identity.mockRejectedValue(
-    new Error('No connected Starknet account'),
-  );
-  const prepared = await client.prepareRevoke(
-    m.snapshot.ethereumAddress,
-    m.prepared.request.deadline,
-  );
-  expect(m.reader.snapshot).toHaveBeenCalledWith(
-    m.deployment,
-    m.snapshot.ethereumAddress,
-    m.deployment.registryAddress,
-    undefined,
-  );
-  const signed = await client.sign(prepared, w.provider);
-  await client.validate(signed);
-  expect(signed.prepared.digest).toBe(m.prepared.digest);
-  expect(m.account.identity).not.toHaveBeenCalled();
-  await expect(client.submit([signed])).rejects.toMatchObject({
-    kind: 'provider',
-    stage: 'validate',
-  });
-  expect(m.account.execute).not.toHaveBeenCalled();
-});
 test('unknown confirmation, reverted execution, mismatch and unavailable readback stay distinct', async () => {
   for (const mode of [
     'timeout',
@@ -130,7 +90,6 @@ test('unknown confirmation, reverted execution, mismatch and unavailable readbac
     'reverted',
     'mismatch',
     'unavailable',
-    'pair-mismatch',
     'nonce-mismatch',
   ]) {
     const m = mocks(),
@@ -163,13 +122,11 @@ test('unknown confirmation, reverted execution, mismatch and unavailable readbac
       });
     else if (mode === 'unavailable')
       vi.mocked(m.reader.getStarknetAddress).mockRejectedValue(cause);
-    else if (mode === 'pair-mismatch' || mode === 'nonce-mismatch') {
+    else if (mode === 'nonce-mismatch') {
       vi.mocked(m.reader.getStarknetAddress).mockResolvedValue(
         m.snapshot.accountAddress,
       );
-      vi.mocked(m.reader.getEthereumNonce).mockResolvedValue(
-        mode === 'nonce-mismatch' ? 99n : 1n,
-      );
+      vi.mocked(m.reader.getNonce).mockResolvedValue(99n);
     }
     const result = client.submit([m.signed]);
     if (['timeout', 'bad-hash', 'bad-status', 'bad-block'].includes(mode))
@@ -194,41 +151,22 @@ test('unknown confirmation, reverted execution, mismatch and unavailable readbac
     expect(m.account.execute).toHaveBeenCalledTimes(1);
   }
 });
-test('unsigned call builders are pure and unlink/cancel obey distinct mapping/nonces', async () => {
-  for (const cancel of [true, false]) {
-    const m = mocks(),
-      client = createRegistryClient(m),
-      ethereum = m.snapshot.ethereumAddress;
-    if (!cancel)
-      vi.mocked(m.reader.snapshot).mockResolvedValue({
-        ...m.snapshot,
-        currentAccountAddress: m.snapshot.accountAddress,
-      });
-    const call = cancel
-      ? client.buildInvalidatePendingIncomingCall(ethereum)
-      : client.buildUnlinkCall(ethereum);
-    expect(call.entrypoint).toBe(
-      cancel ? 'invalidate_pending_incoming' : 'unlink',
-    );
-    expect(m.account.execute).not.toHaveBeenCalled();
-    vi.mocked(m.account.wait).mockImplementation(async (hash) => {
-      await Promise.resolve();
-      vi.mocked(m.reader.getEthereumNonce).mockResolvedValue(cancel ? 0n : 1n);
-      vi.mocked(m.reader.getRecipientNonce).mockResolvedValue(1n);
-      return {
-        transactionHash: hash,
-        blockHash: word(77n),
-        status: 'succeeded',
-      };
-    });
-    expect(
-      (
-        await (cancel
-          ? client.invalidatePendingIncoming(ethereum)
-          : client.unlink(ethereum))
-      ).readback.status,
-    ).toBe('matched');
-  }
+test('unlink call builder is pure and unlink clears the mapping but keeps the nonce', async () => {
+  const linked = mocks(),
+    linkedClient = createRegistryClient(linked),
+    ethereum = linked.snapshot.ethereumAddress;
+  linked.reader.snapshot.mockResolvedValue({
+    ...linked.snapshot,
+    currentAccountAddress: linked.snapshot.accountAddress,
+    nonce: 7n,
+  });
+  expect(linkedClient.buildUnlinkCall(ethereum).entrypoint).toBe('unlink');
+  expect(linked.account.execute).not.toHaveBeenCalled();
+  linked.reader.getNonce.mockResolvedValue(7n);
+  expect((await linkedClient.unlink(ethereum)).readback).toMatchObject({
+    status: 'matched',
+    observations: [{ accountAddress: ZERO_ACCOUNT, nonce: 7n }],
+  });
   const m = mocks(),
     client = createRegistryClient(m);
   await expect(client.unlink(m.snapshot.ethereumAddress)).rejects.toMatchObject(
@@ -252,9 +190,7 @@ test('prepare and validation reject altered deployment, identity, signed fields,
     'configured',
     'destination',
     'expired',
-    'eth-nonce',
-    'recipient-nonce',
-    'mapping',
+    'nonce',
     'recovered',
     'digest',
     'validate-race',
@@ -316,20 +252,10 @@ test('prepare and validation reject altered deployment, identity, signed fields,
         ...m.snapshot,
         timestamp: m.prepared.request.deadline + 1n,
       });
-    else if (mode === 'eth-nonce' || mode === 'overflow')
+    else if (mode === 'nonce' || mode === 'overflow')
       vi.mocked(m.reader.snapshot).mockResolvedValue({
         ...m.snapshot,
-        ethereumNonce: mode === 'overflow' ? 1n << 256n : 1n,
-      });
-    else if (mode === 'recipient-nonce')
-      vi.mocked(m.reader.snapshot).mockResolvedValue({
-        ...m.snapshot,
-        recipientNonce: 1n,
-      });
-    else if (mode === 'mapping')
-      vi.mocked(m.reader.snapshot).mockResolvedValue({
-        ...m.snapshot,
-        currentAccountAddress: word(999n),
+        nonce: mode === 'overflow' ? 1n << 64n : 1n,
       });
     else if (mode === 'recovered')
       signed = {
@@ -348,6 +274,31 @@ test('prepare and validation reject altered deployment, identity, signed fields,
     ).rejects.toThrow();
     expect(m.account.execute).not.toHaveBeenCalled();
   }
+});
+test('signing needs a new preview when the linked account changed or was altered', async () => {
+  const fixture = firstFixture(),
+    m = mocks(fixture),
+    client = createRegistryClient(m),
+    w = wallet(fixture);
+  // Unlinking leaves the nonce, and the replaced account is not part of the digest.
+  const altered = {
+    ...m.prepared,
+    snapshot: { ...m.prepared.snapshot, currentAccountAddress: word(999n) },
+  };
+  await expect(client.sign(altered, w.provider)).rejects.toMatchObject({
+    kind: 'stale-request',
+  });
+  vi.mocked(m.reader.snapshot).mockResolvedValue({
+    ...m.snapshot,
+    currentAccountAddress: word(999n),
+  });
+  await expect(client.sign(m.prepared, w.provider)).rejects.toMatchObject({
+    kind: 'stale-request',
+  });
+  await expect(client.submit([m.signed])).rejects.toMatchObject({
+    kind: 'stale-request',
+  });
+  expect(m.account.execute).not.toHaveBeenCalled();
 });
 test('simulation/execution failures and account changes do not fabricate confirmations', async () => {
   for (const mode of [
@@ -375,6 +326,11 @@ test('simulation/execution failures and account changes do not fabricate confirm
         });
       });
     else {
+      if (mode === 'unsigned-race')
+        m.reader.snapshot.mockResolvedValue({
+          ...m.snapshot,
+          currentAccountAddress: m.snapshot.accountAddress,
+        });
       let calls = 0;
       vi.mocked(m.account.identity).mockImplementation(async () => {
         await Promise.resolve();
@@ -389,7 +345,7 @@ test('simulation/execution failures and account changes do not fabricate confirm
     }
     await expect(
       mode === 'unsigned-race'
-        ? client.invalidatePendingIncoming(m.snapshot.ethereumAddress)
+        ? client.unlink(m.snapshot.ethereumAddress)
         : client.submit([m.signed]),
     ).rejects.toThrow();
     expect(m.account.wait).not.toHaveBeenCalled();
@@ -399,13 +355,11 @@ test('selected wallet failures, unchanged events, rejected/unsupported methods a
   const { prepared } = fixtureState(firstFixture());
   for (const mode of [
     'accounts',
-    'chain',
     'empty',
     'rejected',
     'unsupported',
     'bad-signature',
     'account-event',
-    'chain-event',
     'disconnect',
     'unchanged',
   ]) {
@@ -416,10 +370,6 @@ test('selected wallet failures, unchanged events, rejected/unsupported methods a
       ]);
     else if (mode === 'empty')
       vi.mocked(w.provider.request).mockResolvedValueOnce([]);
-    else if (mode === 'chain')
-      vi.mocked(w.provider.request)
-        .mockResolvedValueOnce([prepared.request.ethereumAddress])
-        .mockResolvedValueOnce('0x2');
     else if (mode === 'rejected' || mode === 'unsupported')
       vi.mocked(w.provider.request).mockRejectedValueOnce({
         code: mode === 'rejected' ? 4001 : 4200,
@@ -432,15 +382,12 @@ test('selected wallet failures, unchanged events, rejected/unsupported methods a
         if (mode === 'bad-signature') return '0x00';
         if (mode === 'account-event')
           w.listeners.get('accountsChanged')?.(['0x' + '1'.repeat(40)]);
-        if (mode === 'chain-event') w.listeners.get('chainChanged')?.('0x2');
         if (mode === 'disconnect')
           w.listeners.get('disconnect')?.({ code: 4900 });
-        if (mode === 'unchanged') {
+        if (mode === 'unchanged')
           w.listeners.get('accountsChanged')?.([
             prepared.request.ethereumAddress,
           ]);
-          w.listeners.get('chainChanged')?.('0x1');
-        }
         return firstFixture().signature.v_27_28;
       });
     }
@@ -528,7 +475,6 @@ test('independent two-wallet batch preserves both signed requests and submitted 
   const secondPrepared = prepareRequest(
     m.deployment,
     { ...m.snapshot, ethereumAddress: ethereumAddress(publicTestKey2.address) },
-    'link',
     m.prepared.request.deadline,
   );
   const second: SignedRequest = {
@@ -584,145 +530,48 @@ test('independent two-wallet batch preserves both signed requests and submitted 
   );
 });
 
-test('current maximum nonce overflow rejects before account execution', async () => {
-  const { privateKeyToAccount } = await import('viem/accounts');
-  const { prepareRequest } = await import('../src/typed-data.js');
-  const { parseSignature } = await import('../src/signature.js');
-  for (const field of ['ethereumNonce', 'recipientNonce'] as const) {
-    const m = mocks(),
-      client = createRegistryClient(m),
-      snapshot = { ...m.snapshot, [field]: (1n << 256n) - 1n };
-    m.reader.snapshot.mockResolvedValue(snapshot);
-    const prepared = prepareRequest(
-      m.deployment,
-      snapshot,
-      'link',
-      m.prepared.request.deadline,
-    );
-    const signature = parseSignature(
-      await privateKeyToAccount(word(1n)).sign({ hash: prepared.digest }),
-    );
-    await expect(
-      client.submit([
-        {
-          prepared,
-          signature,
-          recoveredAddress: prepared.request.ethereumAddress,
-        },
-      ]),
-    ).rejects.toThrow();
-    expect(m.account.execute).not.toHaveBeenCalled();
-  }
-  const m = mocks(),
-    client = createRegistryClient(m);
-  m.reader.snapshot.mockResolvedValue({
-    ...m.snapshot,
-    recipientNonce: (1n << 256n) - 1n,
-  });
-  await expect(
-    client.invalidatePendingIncoming(m.snapshot.ethereumAddress),
-  ).rejects.toThrow();
-  expect(m.account.execute).not.toHaveBeenCalled();
-});
-
-test('signed revocation can be relayed by a different account without changing signed fields', async () => {
-  const fixture = fixtures.find(
-    (value) => value.typed_data.primaryType === 'RevokeAssociation',
-  );
-  if (!fixture) throw new Error('Missing revoke fixture');
-  const m = mocks(fixture),
-    client = createRegistryClient(m);
-  m.account.identity.mockResolvedValue({
-    address: word(999n),
-    chainId: m.deployment.accountChainId,
-  });
-  const result = await client.submit([m.signed]);
-  expect(result.receipt.status).toBe('succeeded');
-  expect(m.account.execute).toHaveBeenCalledExactlyOnceWith([
-    client.encode(m.signed),
-  ]);
-});
-
-test('move readback preserves distinct old/destination pair nonces in receipt block', async () => {
-  const fixture = fixtures.find(
-    (value) => value.typed_data.primaryType === 'MoveAddress',
-  );
-  if (!fixture) throw new Error('Missing move fixture');
-  const m = mocks(fixture),
-    client = createRegistryClient(m),
-    old = m.snapshot.currentAccountAddress;
-  m.reader.getRecipientNonce.mockImplementation((account) =>
-    Promise.resolve(account === old ? 100n : m.snapshot.recipientNonce),
-  );
-  m.account.wait.mockImplementation((hash) => {
-    m.reader.getStarknetAddress.mockResolvedValue(m.snapshot.accountAddress);
-    m.reader.getEthereumNonce.mockResolvedValue(m.snapshot.ethereumNonce + 1n);
-    m.reader.getRecipientNonce.mockImplementation((account) =>
-      Promise.resolve(account === old ? 101n : m.snapshot.recipientNonce + 1n),
-    );
-    return Promise.resolve({
-      transactionHash: hash,
-      blockHash: word(77n),
-      status: 'succeeded',
-    });
-  });
-  const result = await client.submit([m.signed]);
-  expect(result.readback).toMatchObject({
-    status: 'matched',
-    blockHash: word(77n),
-    observations: [
-      {
-        recipientNonces: [
-          { accountAddress: old, nonce: 101n },
-          {
-            accountAddress: m.snapshot.accountAddress,
-            nonce: m.snapshot.recipientNonce + 1n,
-          },
-        ],
-      },
-    ],
-  });
-});
-
 test('cancelled deferred selection never opens a signing prompt after accounts return', async () => {
-  for (const deferredMethod of ['eth_accounts', 'eth_chainId']) {
-    const m = mocks(),
-      client = createRegistryClient(m),
-      w = wallet();
-    let resolveRead!: (value: unknown) => void;
-    const deferred = new Promise<unknown>((resolve) => {
-      resolveRead = resolve;
-    });
-    const original = w.provider.request;
-    w.provider.request = vi.fn<EthereumProvider['request']>((args) =>
-      args.method === deferredMethod ? deferred : original(args),
-    );
-    const attempt = client.sign(m.prepared, w.provider);
-    await vi.waitFor(() => {
-      expect(
-        w.provider.request.mock.calls.some(
-          ([args]) => args.method === deferredMethod,
-        ),
-      ).toBe(true);
-    });
-    w.listeners.get('accountsChanged')?.(['0x' + '1'.repeat(40)]);
-    w.listeners.get('chainChanged')?.('0x2');
-    w.listeners.get('accountsChanged')?.([m.snapshot.ethereumAddress]);
-    w.listeners.get('chainChanged')?.('0x1');
-    await expect(attempt).rejects.toMatchObject({ kind: 'account-changed' });
-    resolveRead(
-      deferredMethod === 'eth_accounts' ? [m.snapshot.ethereumAddress] : '0x1',
-    );
-    await new Promise<void>((resolve) => {
-      setImmediate(resolve);
-    });
-    expect(
-      w.provider.request.mock.calls.some(
-        ([args]) => args.method === 'eth_signTypedData_v4',
-      ),
-    ).toBe(false);
-    expect(w.listeners.size).toBe(0);
-  }
+  const m = mocks(),
+    client = createRegistryClient(m),
+    w = wallet();
+  let resolveRead!: (value: unknown) => void;
+  const deferred = new Promise<unknown>((resolve) => {
+    resolveRead = resolve;
+  });
+  const original = w.provider.request;
+  w.provider.request = vi.fn<EthereumProvider['request']>((args) =>
+    args.method === 'eth_accounts' ? deferred : original(args),
+  );
+  const attempt = client.sign(m.prepared, w.provider);
+  await vi.waitFor(() => {
+    expect(w.provider.request).toHaveBeenCalled();
+  });
+  w.listeners.get('accountsChanged')?.(['0x' + '1'.repeat(40)]);
+  w.listeners.get('accountsChanged')?.([m.snapshot.ethereumAddress]);
+  await expect(attempt).rejects.toMatchObject({ kind: 'account-changed' });
+  resolveRead([m.snapshot.ethereumAddress]);
+  await new Promise<void>((resolve) => {
+    setImmediate(resolve);
+  });
+  expect(w.provider.request.mock.calls.map(([args]) => args.method)).toEqual([
+    'eth_accounts',
+  ]);
+  expect(w.listeners.size).toBe(0);
+});
+
+test('signing never asks for or depends on the wallet network', async () => {
+  const m = mocks(),
+    w = wallet();
+  await createRegistryClient(m).sign(m.prepared, w.provider);
+  expect(w.provider.request.mock.calls.map(([args]) => args.method)).toEqual([
+    'eth_accounts',
+    'eth_signTypedData_v4',
+    'eth_accounts',
+  ]);
+  expect(w.provider.on.mock.calls.map(([event]) => event)).toEqual([
+    'accountsChanged',
+    'disconnect',
+  ]);
 });
 
 test('listener cleanup attempts all removals and preserves an original failed attempt', async () => {
@@ -741,7 +590,7 @@ test('listener cleanup attempts all removals and preserves an original failed at
     await expect(signWithProvider(prepared, w.provider)).rejects.toMatchObject({
       kind: failed ? 'user-rejected' : 'provider',
     });
-    expect(w.provider.removeListener).toHaveBeenCalledTimes(3);
+    expect(w.provider.removeListener).toHaveBeenCalledTimes(2);
     expect(w.listeners.size).toBe(0);
   }
 });
@@ -764,58 +613,26 @@ test('synchronous registration invalidation and partial registration failure rem
   expect(w.listeners.size).toBe(0);
 });
 
-test('old-pair preparation failures are structured and receipt-block failures preserve success and cause', async () => {
-  for (const operation of ['MoveAddress', 'RevokeAssociation'] as const) {
-    const fixture = fixtures.find(
-      (value) =>
-        value.typed_data.primaryType === operation &&
-        (value.typed_data.primaryType !== 'RevokeAssociation' ||
-          value.typed_data.message.currentAccountAddress !== ZERO_ACCOUNT),
-    );
-    if (!fixture) throw new Error('Missing linked operation fixture');
-    const cause = new Error('Pair nonce RPC interrupted');
-    const before = mocks(fixture),
-      beforeClient = createRegistryClient(before);
-    before.reader.getRecipientNonce.mockRejectedValue(cause);
-    await expect(beforeClient.submit([before.signed])).rejects.toMatchObject({
-      kind: 'provider',
-      stage: 'validate',
-      cause,
-    });
-    expect(before.account.simulate).not.toHaveBeenCalled();
-    expect(before.account.execute).not.toHaveBeenCalled();
-    const after = mocks(fixture),
-      afterClient = createRegistryClient(after);
-    after.account.wait.mockImplementation((transactionHash) => {
-      after.reader.getRecipientNonce.mockRejectedValue(cause);
-      return Promise.resolve({
-        transactionHash,
-        blockHash: word(77n),
-        status: 'succeeded',
-      });
-    });
-    const result = await afterClient.submit([after.signed]);
-    expect(result.receipt).toMatchObject({
-      transactionHash: word(66n),
-      status: 'succeeded',
-    });
-    expect(result.readback).toEqual({
-      status: 'unavailable',
-      blockHash: word(77n),
-      cause,
-    });
-    expect(after.account.execute).toHaveBeenCalledTimes(1);
-    expect(await after.reader.getVersion(word(77n))).toBe(49n);
-  }
+test('receipt-block read failures preserve success and cause', async () => {
+  const cause = new Error('Nonce RPC interrupted');
+  const m = mocks();
+  m.reader.getNonce.mockRejectedValue(cause);
+  const result = await createRegistryClient(m).submit([m.signed]);
+  expect(result.receipt).toMatchObject({
+    transactionHash: word(66n),
+    status: 'succeeded',
+  });
+  expect(result.readback).toEqual({
+    status: 'unavailable',
+    blockHash: word(77n),
+    cause,
+  });
+  expect(m.account.execute).toHaveBeenCalledTimes(1);
 });
 
 test('provider invalidation covers deferred client preflight and final identity validation', async () => {
   for (const boundary of ['initial-identity', 'snapshot', 'final-identity']) {
-    for (const event of [
-      'accountsChanged',
-      'chainChanged',
-      'disconnect',
-    ] as const) {
+    for (const event of ['accountsChanged', 'disconnect'] as const) {
       const m = mocks(),
         client = createRegistryClient(m),
         w = wallet();
@@ -849,23 +666,15 @@ test('provider invalidation covers deferred client preflight and final identity 
       await vi.waitFor(() => {
         expect(waiting).toBe(true);
       });
-      expect(w.listeners.size).toBe(3);
+      expect(w.listeners.size).toBe(2);
       if (event === 'accountsChanged') {
         w.listeners.get(event)?.(['0x' + '1'.repeat(40)]);
         w.listeners.get(event)?.([m.snapshot.ethereumAddress]);
-      } else if (event === 'chainChanged') {
-        w.listeners.get(event)?.('0x2');
-        w.listeners.get(event)?.('0x1');
       } else {
         w.listeners.get(event)?.({ code: 4900 });
       }
       await expect(attempt).rejects.toMatchObject({
-        kind:
-          event === 'accountsChanged'
-            ? 'account-changed'
-            : event === 'chainChanged'
-              ? 'chain-changed'
-              : 'disconnected',
+        kind: event === 'accountsChanged' ? 'account-changed' : 'disconnected',
       });
       release();
       await new Promise<void>((resolve) => {
@@ -947,11 +756,10 @@ test('native attempts permanently cancel away/back transitions at every pending 
           await pending;
         });
       if (boundary === 'sign')
-        w.provider.request.mockImplementation(async ({ method }) => {
-          if (method === 'eth_accounts') return [m.snapshot.ethereumAddress];
+        w.provider.request.mockImplementation(async () => {
           reached();
           await pending;
-          return '0x' + m.deployment.ethereumChainId.toString(16);
+          return [m.snapshot.ethereumAddress];
         });
       const client = createRegistryClient(m);
       const result =
@@ -995,8 +803,7 @@ test('native change and Ethereum selection completion in either same-turn order 
     const entered = new Promise<void>((resolve) => {
       reached = resolve;
     });
-    w.provider.request.mockImplementation(async ({ method }) => {
-      if (method === 'eth_accounts') return [m.snapshot.ethereumAddress];
+    w.provider.request.mockImplementation(async () => {
       reached();
       return new Promise<unknown>((resolve) => {
         release = resolve;
@@ -1007,14 +814,13 @@ test('native change and Ethereum selection completion in either same-turn order 
       kind: 'account-changed',
     });
     await entered;
-    if (resolveFirst) release('0x1');
+    if (resolveFirst) release([m.snapshot.ethereumAddress]);
     change('account-changed');
-    if (!resolveFirst) release('0x1');
+    if (!resolveFirst) release([m.snapshot.ethereumAddress]);
     await rejected;
     await new Promise<void>((resolve) => setImmediate(resolve));
     expect(w.provider.request.mock.calls.map(([args]) => args.method)).toEqual([
       'eth_accounts',
-      'eth_chainId',
     ]);
   }
 });
@@ -1197,10 +1003,7 @@ for (const fixture of unsignedFixtures)
       client = createRegistryClient(m);
     const ethereum =
       `0x${BigInt(fixture.calldata[0]).toString(16).padStart(40, '0')}` as const;
-    const call =
-      fixture.entrypoint === 'unlink'
-        ? client.buildUnlinkCall(ethereum)
-        : client.buildInvalidatePendingIncomingCall(ethereum);
+    const call = client.buildUnlinkCall(ethereum);
     expect(call).toEqual({
       contractAddress: m.deployment.registryAddress,
       entrypoint: fixture.entrypoint,
