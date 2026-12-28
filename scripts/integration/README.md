@@ -6,7 +6,8 @@ registry and consumer examples through account-signed transactions, then checks
 class/ABI identity and SDK-authenticated reads.
 
 The run exercises linking, replacing, and unlinking; altered, replayed, and expired
-signatures; malformed calldata; receipt and readback failures; and consumer policy
+signatures; malformed calldata; unavailable or mismatched readback after
+a successful receipt; and consumer policy
 during execution. It uses disposable software keys.
 
 ## Run locally

@@ -81,7 +81,7 @@ twice, or made for another registry or network therefore fails as a bad signatur
 Relinking needs only the wallet's signature and the new account's call. The earlier
 account does not take part. A wallet cannot remove its own link: the linked account
 unlinks it, or the wallet signs a link to another account. A signature that has not
-been submitted stops working at its deadline or once another link uses its nonce.
+been submitted stops working after its deadline or once another link uses its nonce.
 Unlinking does not cancel it, because the nonce stays the same.
 
 A failed call changes nothing and emits no events:
