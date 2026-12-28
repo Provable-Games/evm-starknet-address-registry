@@ -37,6 +37,9 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # The shared review follows the organization's moving v1 tag on purpose.
+    ignore:
+      - dependency-name: Provable-Games/.github*
     cooldown:
       default-days: 7
     commit-message:

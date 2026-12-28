@@ -81,14 +81,17 @@ class ScopeTests(unittest.TestCase):
             for job, body in jobs.items():
                 with self.subTest(workflow=name, job=job):
                     if job == "required":
-                        self.assertIn("    if: always()\n", body)
+                        self.assertRegex(body, r"(?m)^    if: always\(\)$")
                     elif re.search(r"(?m)^    needs: scope$", body):
                         # A status function such as always() would run the job after a skipped scope.
                         self.assertNotRegex(body, r"(?m)^    if:.*(\(|>|\|$)")
                     else:
                         self.assertIn(guard, body)
             # GitHub counts a skipped required check as passing, so the gate must fail instead.
-            results = dict.fromkeys(re.findall(r"(?m)^          (\w+_RESULT): ", jobs["required"]), "skipped")
+            bindings = re.findall(r"(?m)^          (\w+)_RESULT: \$\{\{ needs\.(.+)\.result \}\}$", jobs["required"])
+            self.assertEqual({job: job.upper() for job in jobs if job != "required"},
+                             {job: variable for variable, job in bindings})
+            results = {f"{variable}_RESULT": "skipped" for variable, _ in bindings}
             self.assertNotEqual(run_gate(workflow, {**results, "CHANGED": "", "CAIRO_VALIDATION_CHANGED": ""}), 0)
 
     def test_renaming_out_of_stack_still_runs_checks_and_bad_history_fails(self):
