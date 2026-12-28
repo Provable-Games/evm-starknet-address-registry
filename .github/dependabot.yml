@@ -1,0 +1,56 @@
+# Weekly version updates for the npm workspace and the pinned GitHub Actions. Dependabot never
+# merges: every pull request is reviewed and merged by hand.
+#
+# scripts/check_bootstrap.py compares the packages and actions pinned in toolchain.json with
+# the versions in use. A Dependabot pull request that changes one of them fails its checks until
+# someone pushes the matching pin to its branch.
+#
+# Not covered, so updated by hand: the Scarb packages and everything else in toolchain.json.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    # Exact pins stay exact.
+    versioning-strategy: increase
+    # A release is proposed once it is 7 days old; a new major once it is 30 days old.
+    cooldown:
+      default-days: 7
+      semver-major-days: 30
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      # Compatible updates share one pull request. A major, or any update to a chain
+      # library, matches no group and gets a pull request of its own.
+      minor-and-patch:
+        patterns:
+          - '*'
+        exclude-patterns:
+          - starknet
+          - viem
+        update-types:
+          - minor
+          - patch
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    # The shared review follows the organization's moving v1 tag on purpose.
+    ignore:
+      - dependency-name: Provable-Games/.github*
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      # Compatible updates share one pull request; each major gets a pull request of its own.
+      minor-and-patch:
+        patterns:
+          - '*'
+        update-types:
+          - minor
+          - patch
