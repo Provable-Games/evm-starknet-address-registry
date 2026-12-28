@@ -99,9 +99,9 @@ def main():
     parser.add_argument("--destination", type=Path, default=ROOT / ".tools")
     parser.add_argument("--cache", type=Path, default=ROOT / ".cache" / "downloads")
     parser.add_argument("--node-lts", action="store_true")
-    parser.add_argument("--components", nargs="+", choices=["node", "npm", "scarb", "usc", "foundry", "actionlint",
+    parser.add_argument("--components", nargs="+", choices=["node", "npm", "scarb", "usc", "foundry", "actionlint", "shellcheck",
                                                            "cairo-coverage", "starknet-devnet", "python"],
-                        default=["node", "npm", "scarb", "usc", "foundry", "actionlint"])
+                        default=["node", "npm", "scarb", "usc", "foundry", "actionlint", "shellcheck"])
     args = parser.parse_args()
     manifest = json.loads((ROOT / "toolchain.json").read_text())
     architecture = {"x86_64": "x64", "aarch64": "arm64"}.get(platform.machine())
@@ -115,7 +115,7 @@ def main():
     # Foundry invokes USC at test time; never depend on an unrelated global install.
     if "foundry" in args.components and "usc" not in args.components:
         args.components.append("usc")
-    components = [name for name in ["node", "npm", "scarb", "usc", "foundry", "actionlint",
+    components = [name for name in ["node", "npm", "scarb", "usc", "foundry", "actionlint", "shellcheck",
                                    "cairo-coverage", "starknet-devnet", "python"] if name in args.components]
     for component in components:
         key = "node_lts" if component == "node" and args.node_lts else component
@@ -129,6 +129,8 @@ def main():
             exports = {"python-reference": installed / "python/bin/python3.14"}
         elif component in {"actionlint", "starknet-devnet"}:
             exports = {component: installed / component}
+        elif component == "shellcheck":
+            exports = {component: installed / f"shellcheck-v{version}/shellcheck"}
         else:
             names = (["snforge", "sncast"] if component == "foundry" else
                      ["universal-sierra-compiler"] if component == "usc" else [component])
@@ -146,7 +148,8 @@ def main():
         command = [str(binaries / executable),
                    "-version" if component == "actionlint" else "--version"]
         output = probe_version(command, environment)
-        if not output.splitlines() or version not in output.splitlines()[0]:
+        # ShellCheck prints its name on the first line and its version on the second.
+        if version not in " ".join(output.splitlines()[:2 if component == "shellcheck" else 1]):
             raise ValueError(f"Installed {component} did not report expected version {version}")
         if component == "scarb" and f"cairo: {manifest['versions']['cairo']} " not in output:
             raise ValueError("Scarb bundled Cairo version differs from the manifest")

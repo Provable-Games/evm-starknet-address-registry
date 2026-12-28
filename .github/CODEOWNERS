@@ -1,0 +1,3 @@
+# A pull request runs its own version of the workflows, so changes to them need an owner's
+# review. Only the ruleset setting "Require review from Code Owners" enforces this file.
+/.github/ @loothero

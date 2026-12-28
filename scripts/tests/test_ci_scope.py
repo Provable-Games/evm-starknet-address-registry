@@ -13,6 +13,12 @@ from ci_scope import changed_paths
 CONFIG = json.loads((ci_scope.ROOT / ".github/ci/scopes.json").read_text())
 
 
+def run_gate(workflow, env):
+    """Run the required job's script as GitHub does; it is each workflow's last step."""
+    script = re.search(r"(?s).*\n        run: (.*)", workflow).group(1).removeprefix("|\n")
+    return subprocess.run(["bash", "-ec", script], env=env, check=False).returncode
+
+
 class ScopeTests(unittest.TestCase):
     def test_shared_inputs_trigger_both_stacks(self):
         for path in ["protocol/abi.json", "protocol/vectors/link.json", "examples/consumer.cairo",
@@ -50,7 +56,40 @@ class ScopeTests(unittest.TestCase):
     def test_cairo_runner_and_required_gate_skip_unrelated_changes(self):
         workflow = (ci_scope.ROOT / ".github/workflows/cairo.yml").read_text()
         self.assertIn("if: needs.scope.outputs.cairo_validation_changed == 'true'", workflow)
-        self.assertIn('test "$TEST_RESULT" = skipped && test "$EVIDENCE_RESULT" = skipped', workflow)
+        jobs = ["LINT_RESULT", "INTEGRATION_RESULT", "TEST_RESULT", "EVIDENCE_RESULT"]
+        for changed, validated, expected in [
+            ("false", "false", ["skipped", "skipped", "skipped", "skipped"]),
+            ("true", "false", ["success", "success", "skipped", "skipped"]),
+            ("true", "true", ["success", "success", "success", "success"]),
+        ]:
+            env = {"SCOPE_RESULT": "success", "CHANGED": changed, "CAIRO_VALIDATION_CHANGED": validated,
+                   **dict(zip(jobs, expected, strict=True))}
+            self.assertEqual(run_gate(workflow, env), 0)
+            for job in ["SCOPE_RESULT", *jobs]:
+                with self.subTest(changed=changed, validated=validated, failed=job):
+                    self.assertNotEqual(run_gate(workflow, {**env, job: "failure"}), 0)
+
+    def test_forks_run_nothing_and_fail_the_required_checks(self):
+        guard = ("    if: >-\n      github.event_name != 'pull_request' ||\n"
+                 "      github.event.pull_request.head.repo.full_name == github.repository\n")
+        for path in (ci_scope.ROOT / ".github/workflows").iterdir():
+            if path.name == "pr-review.yml":  # Its own guard is tested below.
+                continue
+            name, workflow = path.name, path.read_text()
+            parts = re.split(r"(?m)^  ([\w-]+):\n", workflow.split("\njobs:\n", 1)[1])
+            jobs = dict(zip(parts[1::2], parts[2::2], strict=True))
+            for job, body in jobs.items():
+                with self.subTest(workflow=name, job=job):
+                    if job == "required":
+                        self.assertIn("    if: always()\n", body)
+                    elif re.search(r"(?m)^    needs: scope$", body):
+                        # A status function such as always() would run the job after a skipped scope.
+                        self.assertNotRegex(body, r"(?m)^    if:.*(\(|>|\|$)")
+                    else:
+                        self.assertIn(guard, body)
+            # GitHub counts a skipped required check as passing, so the gate must fail instead.
+            results = dict.fromkeys(re.findall(r"(?m)^          (\w+_RESULT): ", jobs["required"]), "skipped")
+            self.assertNotEqual(run_gate(workflow, {**results, "CHANGED": "", "CAIRO_VALIDATION_CHANGED": ""}), 0)
 
     def test_renaming_out_of_stack_still_runs_checks_and_bad_history_fails(self):
         with tempfile.TemporaryDirectory() as directory:

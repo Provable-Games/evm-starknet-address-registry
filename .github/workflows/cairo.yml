@@ -15,6 +15,10 @@ concurrency:
 
 jobs:
   scope:
+    # Never for forks. The jobs that need this one are skipped with it, and cairo/required fails.
+    if: >-
+      github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 5
     outputs:
@@ -266,17 +270,24 @@ jobs:
           TEST_RESULT: ${{ needs.test.result }}
           EVIDENCE_RESULT: ${{ needs.evidence.result }}
           INTEGRATION_RESULT: ${{ needs.integration.result }}
+        # One test per line: a failure before && does not stop the script.
         run: |
           test "$SCOPE_RESULT" = success
           if [ "$CHANGED" = true ]; then
-            test "$LINT_RESULT" = success && test "$INTEGRATION_RESULT" = success
+            test "$LINT_RESULT" = success
+            test "$INTEGRATION_RESULT" = success
             if [ "$CAIRO_VALIDATION_CHANGED" = true ]; then
-              test "$TEST_RESULT" = success && test "$EVIDENCE_RESULT" = success
+              test "$TEST_RESULT" = success
+              test "$EVIDENCE_RESULT" = success
             else
-              test "$TEST_RESULT" = skipped && test "$EVIDENCE_RESULT" = skipped
+              test "$TEST_RESULT" = skipped
+              test "$EVIDENCE_RESULT" = skipped
             fi
           else
             test "$CHANGED" = false
             test "$CAIRO_VALIDATION_CHANGED" = false
-            test "$LINT_RESULT" = skipped && test "$TEST_RESULT" = skipped && test "$EVIDENCE_RESULT" = skipped && test "$INTEGRATION_RESULT" = skipped
+            test "$LINT_RESULT" = skipped
+            test "$TEST_RESULT" = skipped
+            test "$EVIDENCE_RESULT" = skipped
+            test "$INTEGRATION_RESULT" = skipped
           fi

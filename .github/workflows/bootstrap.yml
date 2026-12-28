@@ -15,6 +15,10 @@ concurrency:
 
 jobs:
   helpers:
+    # Never for forks: this job is skipped, and ci/required fails.
+    if: >-
+      github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
     steps:
@@ -24,9 +28,13 @@ jobs:
       - run: test "$(uname -m)" = aarch64
       - run: python3 scripts/check_bootstrap.py
       - run: python3 -m unittest discover -s scripts/tests -v
-      - run: python3 scripts/setup.py --components actionlint
-      - run: .tools/bin/actionlint -shellcheck=
+      - run: python3 scripts/setup.py --components actionlint shellcheck
+      - run: .tools/bin/actionlint -shellcheck=.tools/bin/shellcheck
   toolchain:
+    # Never for forks: this job is skipped, and ci/required fails.
+    if: >-
+      github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 15
     steps:
