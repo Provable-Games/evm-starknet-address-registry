@@ -82,6 +82,7 @@ Relinking needs only the wallet's signature and the new account's call. The earl
 account does not take part. A wallet cannot remove its own link: the linked account
 unlinks it, or the wallet signs a link to another account. A signature that has not
 been submitted stops working at its deadline or once another link uses its nonce.
+Unlinking does not cancel it, because the nonce stays the same.
 
 `link` emits `Linked`. When it replaces a link it first emits `Unlinked` for the
 earlier account, even if that is the same account. `unlink` emits `Unlinked`. Both

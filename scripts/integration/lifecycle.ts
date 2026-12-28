@@ -318,6 +318,11 @@ await rejected('stale-pending-request', () => a.submit([pending]), {
   stage: 'validate',
 });
 matched('unlink-by-current-account', await b.unlink(e));
+await rejected(
+  'unlinked-account-cannot-act',
+  () => consumerAct(1, e),
+  'CONSUMER_NOT_ASSOCIATED',
+);
 const fresh = await sign(a);
 const validCall = a.encode(fresh);
 const typed = fresh.prepared.typedData;
@@ -477,7 +482,7 @@ const failed = await preview(accountA, failingReader);
 assert.equal(failed.status, 'error');
 const output = join(dirname(manifestPath), 'lifecycle-results.json');
 assert(
-  results.length >= 42,
+  results.length >= 43,
   'Integration must execute a nonempty complete case set',
 );
 writeFileSync(

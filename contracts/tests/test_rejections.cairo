@@ -107,6 +107,21 @@ fn a_newer_link_cancels_an_unsubmitted_signature() {
 }
 
 #[test]
+fn unlinking_keeps_an_unsubmitted_signature() {
+    let registry = deploy('SN_MAIN');
+    let reader = IAddressRegistryDispatcher { contract_address: registry };
+    let a = 111.try_into().unwrap();
+    let b = 222.try_into().unwrap();
+    link(registry, 'SN_MAIN', 1, a);
+    let pending = sign_message(1, message(registry, 'SN_MAIN', 1, b));
+    start_cheat_caller_address(registry, a);
+    reader.unlink(eth(1));
+    start_cheat_caller_address(registry, b);
+    reader.link(eth(1), DEADLINE, pending);
+    assert(reader.is_associated(eth(1), b) && reader.get_nonce(eth(1)) == 2, 'LINKED');
+}
+
+#[test]
 fn expired_deadline() {
     let registry = deploy('SN_MAIN');
     let account = 111.try_into().unwrap();
