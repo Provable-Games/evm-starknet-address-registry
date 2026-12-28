@@ -5,7 +5,6 @@ import {
   accountAddress,
   createRegistryReader,
   ethereumAddress,
-  networkName,
   ZERO_ACCOUNT,
   type TrustedDeployment,
 } from '@provable-games/evm-starknet-address-registry';
@@ -74,7 +73,7 @@ console.log(
   JSON.stringify(
     {
       deployment,
-      network: networkName(deployment.accountChainId),
+      snapshot: fresh,
       block,
       receipts,
     },

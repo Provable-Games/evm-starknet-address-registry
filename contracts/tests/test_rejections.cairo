@@ -194,8 +194,8 @@ fn any_nonzero_parity_felt_is_true() {
     assert(call_link(registry, false_parity.span()).is_err(), 'FALSE');
     calldata.append(2);
     assert(call_link(registry, calldata.span()).is_ok(), 'NONZERO');
-    // The other encoding is not a second use of the signature.
-    assert(call_link(registry, calldata.span()).is_err(), 'REPLAY');
+    // The canonical encoding of the same signature is still a replay.
+    reject(registry, eth(1), DEADLINE, signature, 'AR_BAD_SIGNATURE');
     assert(reader.get_nonce(eth(1)) == nonce + 1, 'ONE_LINK');
 }
 

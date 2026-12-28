@@ -43,7 +43,9 @@ class ReleaseCiTests(unittest.TestCase):
             deployment = {
                 "kind": "local-deployment-success", "environment": "local-devnet",
                 "source": source, "server_stopped": "-15",
-                "authenticated_readback": {"network": "Starknet Sepolia", "block": {"blockHash": "0x1"},
+                "authenticated_readback": {"deployment": {"classHash": "0x2"}, "block": {"blockHash": "0x1"},
+                                           "snapshot": {"blockHash": "0x1", "classHash": "0x2",
+                                                        "currentAccountAddress": "0x0", "nonce": "0"},
                                            "receipts": [{"status": "succeeded"}, {"status": "succeeded"}]},
             }
             archive = b"checked bytes"
@@ -69,6 +71,14 @@ class ReleaseCiTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Retained archive differs"):
                 check(deployment_path, package_dir, "reviewed-head")
             (package_dir / "sdk.tgz").write_bytes(archive)
+            snapshot = deployment["authenticated_readback"]["snapshot"]
+            for field, wrong in (("blockHash", "0x9"), ("classHash", "0x9"), ("currentAccountAddress", "0x1"),
+                                 ("nonce", "1")):
+                right, snapshot[field] = snapshot[field], wrong
+                deployment_path.write_text(json.dumps(deployment))
+                with self.subTest(field=field), self.assertRaises(ValueError):
+                    check(deployment_path, package_dir, "reviewed-head")
+                snapshot[field] = right
             deployment["authenticated_readback"]["receipts"][0]["status"] = "reverted"
             deployment_path.write_text(json.dumps(deployment))
             with self.assertRaisesRegex(ValueError, "receipts must succeed"):

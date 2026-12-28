@@ -23,8 +23,13 @@ def check(deployment_path, package_dir, revision):
     if deployment["server_stopped"] not in {"-15", "-9", "0"}:
         raise ValueError("Owned devnet did not report cleanup")
     readback = deployment["authenticated_readback"]
-    if readback["network"] != "Starknet Sepolia" or not readback["block"]["blockHash"]:
+    snapshot = readback["snapshot"]
+    if not readback["block"]["blockHash"] or snapshot["blockHash"] != readback["block"]["blockHash"]:
         raise ValueError("Missing authenticated readback at a concrete block")
+    if snapshot["classHash"] != readback["deployment"]["classHash"]:
+        raise ValueError("Readback class differs from the deployment")
+    if int(snapshot["currentAccountAddress"], 16) != 0 or snapshot["nonce"] != "0":
+        raise ValueError("A fresh registry must have no link and a zero nonce")
     if len(readback["receipts"]) != 2 or any(receipt["status"] != "succeeded" for receipt in readback["receipts"]):
         raise ValueError("Declaration and deployment receipts must succeed")
 
