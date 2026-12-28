@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the committed toolchain projection and trusted review configuration."""
+"""Check the committed toolchain projection, workflow action pins, and review routing."""
 
 import json
 from pathlib import Path
@@ -7,10 +7,19 @@ import re
 import tomllib
 import urllib.parse
 
-from review_gate import load_config
-
 
 ROOT = Path(__file__).resolve().parents[1]
+# The only unpinned workflow reference: callers track the moving tag by organization convention.
+SHARED_REVIEW = "Provable-Games/.github/.github/workflows/code-review.yml@v1"
+
+
+def check_review_agents(config):
+    # The shared workflow reads a missing agent or scope as "nothing to review" and passes.
+    agents = config["agents"]
+    if len(agents) != 1 or agents[0].get("diff_paths") != ["."] or agents[0].get("exclude_paths"):
+        raise ValueError("Review routing must keep one reviewer that covers the whole repository")
+    if not (ROOT / agents[0]["prompt_file"]).read_text().strip():
+        raise ValueError("Review prompt is empty")
 
 
 def check_optional_tools(manifest):
@@ -145,12 +154,11 @@ def main():
             raise ValueError("Package requires an exact stable version")
         if not package["integrity"].startswith("sha512-"):
             raise ValueError("Package metadata requires SHA-512 integrity")
-    load_config(ROOT / ".github/review/agents.json")
-    runtime = json.loads((ROOT / ".github/review/runtime/package.json").read_text())
-    if runtime["dependencies"] != {"@openai/codex": "latest", "@anthropic-ai/claude-code": "latest"}:
-        raise ValueError("The review runtime must resolve both CLIs from the npm latest tags")
-    for workflow in (ROOT / ".github/workflows").glob("*.yml"):
-        for repository, sha in re.findall(r"uses: ([\w/-]+)@([\w.-]+)", workflow.read_text()):
+    check_review_agents(json.loads((ROOT / ".github/review-agents.json").read_text()))
+    for workflow in (ROOT / ".github/workflows").iterdir():
+        for repository, sha in re.findall(r"uses:\s*([^\s@]+)@(\S+)", workflow.read_text()):
+            if f"{repository}@{sha}" == SHARED_REVIEW:
+                continue
             action = repository.removesuffix("/restore").removesuffix("/save")
             if action not in manifest["actions"] or manifest["actions"][action]["sha"] != sha:
                 raise ValueError(f"Workflow action pin differs from manifest: {repository}@{sha}")
@@ -158,7 +166,7 @@ def main():
     from setup_reference import validate_lock
     validate_lock(json.loads((ROOT / "scripts/reference/wheels.lock.json").read_text()), manifest,
                   (ROOT / "scripts/reference/requirements.lock").read_text())
-    print("Toolchain manifest, stack pins, version projection, and review configuration passed.")
+    print("Toolchain manifest, stack pins, version projection, and review routing passed.")
 
 
 if __name__ == "__main__":

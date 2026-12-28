@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -7,7 +8,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import ci_scope
-from review_gate import changed_paths
+from ci_scope import changed_paths
 
 CONFIG = json.loads((ci_scope.ROOT / ".github/ci/scopes.json").read_text())
 
@@ -41,7 +42,7 @@ class ScopeTests(unittest.TestCase):
                      "scripts/reference/test_oracle.py", "scripts/reference/wheels.lock.json"]:
             with self.subTest(path=path):
                 self.assertTrue(ci_scope.needs_cairo_validation([path]))
-        for path in ["packages/sdk/src/client.ts", "scripts/review_ci.py", "README.md",
+        for path in ["packages/sdk/src/client.ts", "scripts/check-sdk-package.ts", "README.md",
                      "AGENTS.md"]:
             with self.subTest(path=path):
                 self.assertFalse(ci_scope.needs_cairo_validation([path]))
@@ -68,9 +69,34 @@ class ScopeTests(unittest.TestCase):
             git("commit", "-m", "rename")
             head = git("rev-parse", "HEAD")
             paths = changed_paths(repo, base, head)
+            self.assertEqual(set(paths), {"contracts/old file.cairo", "archived.txt"})
             self.assertTrue(ci_scope.selected(paths, "cairo", CONFIG))
             with self.assertRaises(subprocess.CalledProcessError):
                 changed_paths(repo, "f" * 40, head)
+            with self.assertRaises(ValueError):
+                changed_paths(repo, "main", head)
+
+    def test_reviews_and_secrets_stay_out_of_reach_of_forks(self):
+        # Comments are dropped, then words match in any YAML form of a trigger or secret.
+        workflows = {path.name: re.sub(r"(?m)(^|\s)#.*$", "", path.read_text())
+                     for path in (ci_scope.ROOT / ".github/workflows").iterdir()}
+        for name, workflow in workflows.items():
+            with self.subTest(workflow=name):
+                self.assertNotRegex(workflow, r"\b(pull_request_target|issue_comment|workflow_run)\b")
+                if name != "pr-review.yml":
+                    self.assertNotRegex(workflow, r"\bsecrets\b")
+        self.assertRegex(workflows["pr-review.yml"],
+                         r"(?m)^  review:\n\s*if: >-\n"
+                         r"      github\.event\.pull_request\.head\.repo\.full_name == github\.repository &&\n"
+                         r"      github\.event\.pull_request\.user\.login != 'dependabot\[bot\]' &&\n"
+                         r"      !github\.event\.pull_request\.draft\n"
+                         r"    uses: Provable-Games/")
+        # Every mention of secrets, so inheriting them or passing a third one fails.
+        self.assertEqual(re.findall(r"(?m)^.*\bsecrets\b.*$", workflows["pr-review.yml"]), [
+            "    secrets:",
+            "      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}",
+            "      CODEX_AUTH_DOT_JSON: ${{ secrets.CODEX_AUTH_DOT_JSON }}",
+        ])
 
     def test_policy_edits_select_both_stacks_and_reject_invalid_roots(self):
         for scope in ["cairo", "sdk"]:

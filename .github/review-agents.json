@@ -1,0 +1,10 @@
+{
+  "agents": [
+    {
+      "agent_id": "registry",
+      "agent_name": "Registry reviewer",
+      "prompt_file": ".github/prompts/registry-review.md",
+      "diff_paths": ["."]
+    }
+  ]
+}

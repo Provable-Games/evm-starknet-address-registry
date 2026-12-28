@@ -1,0 +1,42 @@
+# Claude and Codex reviews through the organization's shared workflow, which owns the
+# models, prompt assembly, comments and severity gate. This repository supplies only
+# .github/review-agents.json and .github/prompts/registry-review.md.
+#
+# The caller tracks the moving v1 tag by organization convention, so it has no pin in
+# toolchain.json; scripts/check_bootstrap.py allows only this one exception.
+name: PR Review
+
+on:
+  # Never pull_request_target: it would run with secrets for pull requests from forks.
+  pull_request:
+    # converted_to_draft cancels a review in progress through the concurrency group.
+    # edited: a title, body or base change, so the review judges the current description.
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft, edited]
+
+concurrency:
+  group: pr-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    # Reviewers have a shell beside the review credentials, so only branches of this
+    # repository are reviewed, which takes write access. Drafts wait until they are ready.
+    # Dependabot runs get no Actions secrets, so its reviews could only fail.
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login != 'dependabot[bot]' &&
+      !github.event.pull_request.draft
+    uses: Provable-Games/.github/.github/workflows/code-review.yml@v1
+    with:
+      # A CRITICAL or HIGH finding fails that provider's review job.
+      block_on_severity: true
+    # A called workflow's job permissions can't exceed the caller's.
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+      id-token: write
+    # Only the two review credentials, not every secret this repository can read.
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      CODEX_AUTH_DOT_JSON: ${{ secrets.CODEX_AUTH_DOT_JSON }}
