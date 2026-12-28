@@ -84,6 +84,18 @@ unlinks it, or the wallet signs a link to another account. A signature that has 
 been submitted stops working at its deadline or once another link uses its nonce.
 Unlinking does not cancel it, because the nonce stays the same.
 
+A failed call changes nothing and emits no events:
+
+| Error              | Meaning                                                                                                                      |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
+| `AR_BAD_CHAIN`     | Deployment on a chain other than `SN_MAIN` or `SN_SEPOLIA`                                                                   |
+| `AR_EXPIRED`       | `link` after `deadline`                                                                                                      |
+| `AR_BAD_SIGNATURE` | An invalid signature, or a valid one for another address, account, nonce (including a replay), deadline, registry or network |
+| `AR_NOT_LINKED`    | `unlink` by any account other than the linked one                                                                            |
+
+A signature for the last `u64` nonce fails with Cairo's own `u64_add Overflow`, because
+the nonce can't advance.
+
 `link` emits `Linked`. When it replaces a link it first emits `Unlinked` for the
 earlier account, even if that is the same account. `unlink` emits `Unlinked`. Both
 events have the Ethereum address and the Starknet address as keys, so an account's
