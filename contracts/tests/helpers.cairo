@@ -57,7 +57,7 @@ pub fn sign_message(key: u256, message: Message) -> Signature {
     let hash = eip712::link_hash(
         message.ethereum_address,
         message.account,
-        @eip712::network(message.chain),
+        eip712::network_hash(message.chain),
         message.nonce,
         message.deadline,
     );

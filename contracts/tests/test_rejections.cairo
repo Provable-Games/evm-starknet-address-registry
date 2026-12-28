@@ -6,7 +6,8 @@ use contracts::interface::{
 use contracts::registry::EthereumAddressAssociationRegistry::INFINITY_ETH_ADDRESS;
 use core::math::{u256_inv_mod, u256_mul_mod_n};
 use snforge_std::{
-    EventSpyTrait, spy_events, start_cheat_block_timestamp, start_cheat_caller_address,
+    EventSpyTrait, map_entry_address, spy_events, start_cheat_block_timestamp,
+    start_cheat_caller_address, store,
 };
 use starknet::eth_signature::is_eth_signature_valid;
 use starknet::secp256_trait::{Secp256PointTrait, Secp256Trait, Signature};
@@ -144,6 +145,46 @@ fn invalid_signatures() {
 }
 
 #[test]
+fn the_last_nonce_cannot_be_used() {
+    let registry = deploy('SN_MAIN');
+    let account = 111.try_into().unwrap();
+    store(
+        registry,
+        map_entry_address(selector!("nonces"), array![eth(1).into()].span()),
+        array![0xffffffffffffffff].span(),
+    );
+    let signature = sign_message(1, message(registry, 'SN_MAIN', 1, account));
+    start_cheat_caller_address(registry, account);
+    reject(registry, eth(1), DEADLINE, signature, 'u64_add Overflow');
+}
+
+#[test]
+fn any_nonzero_parity_felt_is_true() {
+    let registry = deploy('SN_MAIN');
+    let account = 111.try_into().unwrap();
+    let reader = IAddressRegistryDispatcher { contract_address: registry };
+    let mut signature = sign_message(1, message(registry, 'SN_MAIN', 1, account));
+    // Each link signs a new nonce, so link until a signature has a true parity.
+    while !signature.y_parity {
+        link(registry, 'SN_MAIN', 1, account);
+        signature = sign_message(1, message(registry, 'SN_MAIN', 1, account));
+    }
+    start_cheat_caller_address(registry, account);
+    let nonce = reader.get_nonce(eth(1));
+    let mut calldata = array![eth(1).into(), DEADLINE.into()];
+    let Signature { r, s, .. } = signature;
+    Serde::serialize(@(r, s), ref calldata);
+    let mut false_parity = calldata.clone();
+    false_parity.append(0);
+    assert(call_link(registry, false_parity.span()).is_err(), 'FALSE');
+    calldata.append(2);
+    assert(call_link(registry, calldata.span()).is_ok(), 'NONZERO');
+    // The other encoding is not a second use of the signature.
+    assert(call_link(registry, calldata.span()).is_err(), 'REPLAY');
+    assert(reader.get_nonce(eth(1)) == nonce + 1, 'ONE_LINK');
+}
+
+#[test]
 fn malformed_calldata_is_rejected() {
     let registry = deploy('SN_MAIN');
     let account = 111.try_into().unwrap();
@@ -200,7 +241,7 @@ fn keyless_signature_passes_core_but_cannot_link() {
     let ethereum_address: EthAddress = INFINITY_ETH_ADDRESS.try_into().unwrap();
     let digest = eip712::digest(
         eip712::domain_separator(registry),
-        eip712::link_hash(ethereum_address, account, @eip712::network('SN_MAIN'), 0, DEADLINE),
+        eip712::link_hash(ethereum_address, account, eip712::network_hash('SN_MAIN'), 0, DEADLINE),
     );
     start_cheat_caller_address(registry, account);
     for k in array![1, 0x1234567, 0x89ab] {

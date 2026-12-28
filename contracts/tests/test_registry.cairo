@@ -2,7 +2,11 @@ use contracts::interface::{
     IAddressRegistryDispatcher, IAddressRegistryDispatcherTrait, IAddressRegistrySafeDispatcher,
     IAddressRegistrySafeDispatcherTrait,
 };
-use snforge_std::{start_cheat_block_timestamp, start_cheat_caller_address};
+use snforge_std::cheatcodes::events::Event;
+use snforge_std::{
+    EventSpyTrait, spy_events, start_cheat_block_timestamp, start_cheat_caller_address,
+};
+use starknet::ContractAddress;
 use crate::helpers::{deploy, eth, link, message, sign_message};
 
 #[test]
@@ -26,7 +30,17 @@ fn link_replace_and_unlink() {
     assert(reader.get_nonce(eth(1)) == 2, 'UNLINK_KEEPS_NONCE');
 
     link(registry, 'SN_MAIN', 1, b);
+    let mut spy = spy_events();
     link(registry, 'SN_MAIN', 1, b);
+    let event = |name: felt252, account: ContractAddress| {
+        (registry, Event { keys: array![name, eth(1).into(), account.into()], data: array![] })
+    };
+    assert(
+        spy
+            .get_events()
+            .events == array![event(selector!("Unlinked"), b), event(selector!("Linked"), b)],
+        'SAME_ACCOUNT_EVENTS',
+    );
     assert(reader.is_associated(eth(1), b), 'SAME_ACCOUNT_AGAIN');
     assert(reader.get_nonce(eth(1)) == 4, 'SAME_ACCOUNT_NONCE');
 }

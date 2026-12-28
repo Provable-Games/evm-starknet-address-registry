@@ -231,6 +231,9 @@ assert.equal(
 assert.equal(link.prepared.typedData.domain.salt, deployment.registryAddress);
 matched('initial-link', await a.submit([link]));
 assert.deepEqual(await preview(), { status: 'linked' });
+assert.deepEqual(await preview(`0x${accountA.slice(2).toUpperCase()}`), {
+  status: 'linked',
+});
 assert.deepEqual(await preview(accountB), {
   status: 'linked-elsewhere',
   linkedAccount: accountA,

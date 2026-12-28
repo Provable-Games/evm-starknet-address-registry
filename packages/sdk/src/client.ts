@@ -232,6 +232,12 @@ export function createRegistryClient(
         'validate',
         'Nonce already used; prepare a new request',
       );
+    if (state.currentAccountAddress !== p.snapshot.currentAccountAddress)
+      throw failure(
+        'stale-request',
+        'validate',
+        'Linked account changed since it was shown; prepare a new request',
+      );
     if ((await identity(attempt)) !== destination)
       throw failure(
         'account-changed',

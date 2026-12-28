@@ -10,10 +10,10 @@ ROOT = Path(__file__).resolve().parents[1]
 
 # Resource inventory revision 2: every operation the game calls, with its exact storage work.
 # Changes require explicit inventory/source review and a new measured baseline.
-CASE_INVENTORY_SHA256 = 'b3415aaea0013388d59f59507b6380f2099a1099f93a34f2140656386b851ed1'
-CASE_TEST_SOURCE_SHA256 = '9b8414a8ed9d11520eeb95379095af432368cd4f187655351920ae95f6a6d814'
+CASE_INVENTORY_SHA256 = '85fe786030f589374e72d4da5c41386c93548f5597a97f787971213469048119'
+CASE_TEST_SOURCE_SHA256 = 'b29156fd376d27b20011748596e740adccd04d14141d10ca97f78b6bd2cbd9ca'
 
-CASE_HELPER_SOURCE_SHA256 = '0d9559092ace1c4b343b1f1853984f1b595ec19ec759f8dc81e77c69502ecee1'
+CASE_HELPER_SOURCE_SHA256 = '63a0b2facead5deae86d964634cc616e51dd6d5a19bcfb7803d78863bb00864e'
 
 def validate_inventory(cases, source, helper_source=None):
     if helper_source is None:

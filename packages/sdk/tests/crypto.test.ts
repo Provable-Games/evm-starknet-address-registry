@@ -162,6 +162,7 @@ test('deployment, exact requests and inclusive deadline', () => {
     { classHash: word(2n) },
     { nonce: -1n },
     { nonce: 1n << 64n },
+    { nonce: (1n << 64n) - 1n },
     { extra: 1 },
   ])
     expect(() =>

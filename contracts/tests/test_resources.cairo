@@ -1,6 +1,7 @@
 // Resource scenarios use test-only setup; reports isolate the named registry call.
 use crate::resource_helpers::{
-    A, B, measure_check, measure_link, measure_lookup, measure_rejected_link, measure_unlink,
+    A, B, measure_check, measure_link, measure_lookup, measure_nonce, measure_rejected_link,
+    measure_unlink,
 };
 
 #[test]
@@ -30,4 +31,8 @@ fn resource_check_other_account() {
 #[test]
 fn resource_lookup() {
     measure_lookup();
+}
+#[test]
+fn resource_nonce() {
+    measure_nonce();
 }

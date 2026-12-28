@@ -94,6 +94,8 @@ export function prepareRequest(
     deadline = unsigned(deadlineInput ?? snapshot.timestamp + 900n, 64);
   if (deadline < snapshot.timestamp)
     throw failure('expired', 'prepare', 'Request deadline has passed');
+  // Linking advances the nonce, so the contract can't use the last one.
+  requireInput(snapshot.nonce < (1n << 64n) - 1n, 'Nonce is exhausted');
   const request = {
     ethereumAddress: nonzero(snapshot.ethereumAddress),
     accountAddress: snapshot.accountAddress,

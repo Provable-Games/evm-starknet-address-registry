@@ -47,5 +47,12 @@
     "expected": "success",
     "storage_reads": 1,
     "storage_writes": 0
+  },
+  {
+    "name": "resource_nonce",
+    "operation": "get_nonce",
+    "expected": "success",
+    "storage_reads": 1,
+    "storage_writes": 0
   }
 ]

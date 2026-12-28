@@ -210,7 +210,7 @@ class ResourceInventoryTests(unittest.TestCase):
 
     def test_reviewed_cases_match_authored_tests(self):
         self.validate()
-        self.assertEqual(len(self.cases), 7)
+        self.assertEqual(len(self.cases), 8)
 
     def test_link_check_is_one_read(self):
         checks = [case for case in self.cases if case['operation'] == 'is_associated']

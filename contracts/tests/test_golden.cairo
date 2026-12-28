@@ -3,8 +3,6 @@
 use contracts::eip712;
 #[test]
 fn golden_0() {
-    let network = eip712::network('SN_MAIN');
-    assert(network == "Starknet mainnet", 'NETWORK');
     let domain = eip712::domain_separator(
         0x0200000000000000000000000000000000000000000000000123456789abcdef.try_into().unwrap(),
     );
@@ -12,7 +10,7 @@ fn golden_0() {
     let message = eip712::link_hash(
         0x7E5F4552091A69125d5DfCb7b8C2659029395Bdf.try_into().unwrap(),
         0x0100000000000000000000000000000000000000000000112233445566778899.try_into().unwrap(),
-        @network,
+        eip712::network_hash('SN_MAIN'),
         0,
         2000000000,
     );
@@ -26,8 +24,6 @@ fn golden_0() {
 }
 #[test]
 fn golden_1() {
-    let network = eip712::network('SN_MAIN');
-    assert(network == "Starknet mainnet", 'NETWORK');
     let domain = eip712::domain_separator(
         0x0200000000000000000000000000000000000000000000000123456789abcdef.try_into().unwrap(),
     );
@@ -35,7 +31,7 @@ fn golden_1() {
     let message = eip712::link_hash(
         0x7E5F4552091A69125d5DfCb7b8C2659029395Bdf.try_into().unwrap(),
         0x0100000000000000000000000000000000000000000000112233445566778899.try_into().unwrap(),
-        @network,
+        eip712::network_hash('SN_MAIN'),
         18446744073709551614,
         18446744073709551615,
     );
@@ -49,8 +45,6 @@ fn golden_1() {
 }
 #[test]
 fn golden_2() {
-    let network = eip712::network('SN_SEPOLIA');
-    assert(network == "Starknet Sepolia", 'NETWORK');
     let domain = eip712::domain_separator(
         0x0200000000000000000000000000000000000000000000000123456789abcdef.try_into().unwrap(),
     );
@@ -58,7 +52,7 @@ fn golden_2() {
     let message = eip712::link_hash(
         0x7E5F4552091A69125d5DfCb7b8C2659029395Bdf.try_into().unwrap(),
         0x0100000000000000000000000000000000000000000000112233445566778899.try_into().unwrap(),
-        @network,
+        eip712::network_hash('SN_SEPOLIA'),
         0,
         2000000000,
     );
@@ -72,8 +66,6 @@ fn golden_2() {
 }
 #[test]
 fn golden_3() {
-    let network = eip712::network('SN_SEPOLIA');
-    assert(network == "Starknet Sepolia", 'NETWORK');
     let domain = eip712::domain_separator(
         0x0200000000000000000000000000000000000000000000000123456789abcdef.try_into().unwrap(),
     );
@@ -81,7 +73,7 @@ fn golden_3() {
     let message = eip712::link_hash(
         0x7E5F4552091A69125d5DfCb7b8C2659029395Bdf.try_into().unwrap(),
         0x0100000000000000000000000000000000000000000000112233445566778899.try_into().unwrap(),
-        @network,
+        eip712::network_hash('SN_SEPOLIA'),
         18446744073709551614,
         18446744073709551615,
     );

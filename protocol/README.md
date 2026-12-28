@@ -21,8 +21,9 @@ the previous registry version, which has a different ABI and signed message.
 The production class is `contracts::registry::EthereumAddressAssociationRegistry`; its
 interface is `contracts::interface::IAddressRegistry`. The constructor takes no
 arguments. `link` calldata is seven felts: Ethereum address, deadline, `r` low and high,
-`s` low and high, and `y_parity`, using Cairo's own `Signature` type. `u256` calldata
-uses the low 128-bit limb first. Nonces and deadlines are `u64`.
+`s` low and high, and `y_parity`, using Cairo's own `Signature` type. `y_parity` is 0 or 1;
+Cairo reads any other nonzero felt as 1, which changes nothing else because a signature
+works only once. `u256` calldata uses the low 128-bit limb first. Nonces and deadlines are `u64`.
 
 `Linked` and `Unlinked` each have three keys, the event selector, the Ethereum address,
 and the Starknet account, and no data. Replacing a link emits `Unlinked` for the earlier

@@ -1,5 +1,6 @@
 import {
   ZERO_ACCOUNT,
+  accountAddress,
   type AccountAddress,
   type EthereumAddress,
   type Hash32,
@@ -30,7 +31,8 @@ export async function loadAssociationPreview(
   try {
     const linkedAccount = await reader.getStarknetAddress(ethereum, blockHash);
     if (linkedAccount === ZERO_ACCOUNT) render({ status: 'unlinked' });
-    else if (linkedAccount === account) render({ status: 'linked' });
+    else if (linkedAccount === accountAddress(account))
+      render({ status: 'linked' });
     else render({ status: 'linked-elsewhere', linkedAccount });
   } catch (error) {
     render({ status: 'error', error });

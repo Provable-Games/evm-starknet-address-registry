@@ -48,7 +48,7 @@ pub mod EthereumAddressAssociationRegistry {
     #[constructor]
     fn constructor(ref self: ContractState) {
         // Rejects chains that have no network name to sign.
-        let _ = eip712::network(get_tx_info().chain_id);
+        let _ = eip712::network_hash(get_tx_info().chain_id);
     }
 
     #[abi(embed_v0)]
@@ -69,7 +69,7 @@ pub mod EthereumAddressAssociationRegistry {
                 eip712::link_hash(
                     ethereum_address,
                     caller,
-                    @eip712::network(get_tx_info().chain_id),
+                    eip712::network_hash(get_tx_info().chain_id),
                     nonce,
                     deadline,
                 ),

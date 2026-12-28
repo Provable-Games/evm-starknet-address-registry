@@ -275,6 +275,31 @@ test('prepare and validation reject altered deployment, identity, signed fields,
     expect(m.account.execute).not.toHaveBeenCalled();
   }
 });
+test('signing needs a new preview when the linked account changed or was altered', async () => {
+  const fixture = firstFixture(),
+    m = mocks(fixture),
+    client = createRegistryClient(m),
+    w = wallet(fixture);
+  // Unlinking leaves the nonce, and the replaced account is not part of the digest.
+  const altered = {
+    ...m.prepared,
+    snapshot: { ...m.prepared.snapshot, currentAccountAddress: word(999n) },
+  };
+  await expect(client.sign(altered, w.provider)).rejects.toMatchObject({
+    kind: 'stale-request',
+  });
+  vi.mocked(m.reader.snapshot).mockResolvedValue({
+    ...m.snapshot,
+    currentAccountAddress: word(999n),
+  });
+  await expect(client.sign(m.prepared, w.provider)).rejects.toMatchObject({
+    kind: 'stale-request',
+  });
+  await expect(client.submit([m.signed])).rejects.toMatchObject({
+    kind: 'stale-request',
+  });
+  expect(m.account.execute).not.toHaveBeenCalled();
+});
 test('simulation/execution failures and account changes do not fabricate confirmations', async () => {
   for (const mode of [
     'simulation',

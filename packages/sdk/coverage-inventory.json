@@ -161,102 +161,102 @@
     },
     {
       "name": "validate",
-      "line": 244,
+      "line": 250,
       "column": 3
     },
     {
       "name": "readback",
-      "line": 258,
+      "line": 264,
       "column": 3
     },
     {
       "name": "execute",
-      "line": 302,
+      "line": 308,
       "column": 3
     },
     {
       "name": "unlinkCall",
-      "line": 359,
+      "line": 365,
       "column": 3
     },
     {
       "name": "unlink",
-      "line": 366,
+      "line": 372,
       "column": 3
     },
     {
       "name": "(anonymous)",
-      "line": 393,
+      "line": 399,
       "column": 18
     },
     {
       "name": "(anonymous)",
-      "line": 394,
+      "line": 400,
       "column": 42
     },
     {
       "name": "sign",
-      "line": 397,
+      "line": 403,
       "column": 5
     },
     {
       "name": "(anonymous)",
-      "line": 398,
+      "line": 404,
       "column": 46
     },
     {
       "name": "before",
-      "line": 404,
+      "line": 410,
       "column": 11
     },
     {
       "name": "after",
-      "line": 409,
+      "line": 415,
       "column": 11
     },
     {
       "name": "validate",
-      "line": 421,
+      "line": 427,
       "column": 5
     },
     {
       "name": "(anonymous)",
-      "line": 422,
+      "line": 428,
       "column": 49
     },
     {
       "name": "encode",
-      "line": 426,
+      "line": 432,
       "column": 5
     },
     {
       "name": "submit",
-      "line": 431,
+      "line": 437,
       "column": 5
     },
     {
       "name": "(anonymous)",
-      "line": 432,
+      "line": 438,
       "column": 50
     },
     {
       "name": "(anonymous)",
-      "line": 433,
+      "line": 439,
       "column": 34
     },
     {
       "name": "(anonymous)",
-      "line": 441,
+      "line": 447,
       "column": 26
     },
     {
       "name": "(anonymous)",
-      "line": 470,
+      "line": 476,
       "column": 13
     },
     {
       "name": "(anonymous)",
-      "line": 471,
+      "line": 477,
       "column": 43
     }
   ],
@@ -416,32 +416,32 @@
     },
     {
       "name": "typedDigest",
-      "line": 127,
+      "line": 129,
       "column": 1
     },
     {
       "name": "walletTypedData",
-      "line": 131,
+      "line": 133,
       "column": 1
     },
     {
       "name": "equalData",
-      "line": 143,
+      "line": 145,
       "column": 1
     },
     {
       "name": "(anonymous)",
-      "line": 156,
+      "line": 158,
       "column": 7
     },
     {
       "name": "authenticatePrepared",
-      "line": 162,
+      "line": 164,
       "column": 1
     },
     {
       "name": "immutable",
-      "line": 176,
+      "line": 178,
       "column": 1
     }
   ]

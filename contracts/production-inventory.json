@@ -105,25 +105,15 @@
         ],
         "fuzz_tests": [
           "contracts/tests/test_model.cairo"
+        ],
+        "resource_tests": [
+          "contracts/tests/test_resources.cairo"
         ]
       }
     ],
     "contracts/src/eip712.cairo": [
       {
         "function": "contracts::eip712::conventional",
-        "security": true,
-        "mapped": true,
-        "tests": [
-          "contracts/tests/test_golden.cairo",
-          "contracts/tests/test_rejections.cairo"
-        ],
-        "outcomes": [
-          "The domain separator, struct hash and digest match the independent vectors.",
-          "A change to any signed value rejects."
-        ]
-      },
-      {
-        "function": "contracts::eip712::hash_text",
         "security": true,
         "mapped": true,
         "tests": [
@@ -175,7 +165,7 @@
         ]
       },
       {
-        "function": "contracts::eip712::network",
+        "function": "contracts::eip712::network_hash",
         "security": true,
         "mapped": true,
         "tests": [
@@ -184,7 +174,7 @@
           "contracts/tests/test_rejections.cairo"
         ],
         "outcomes": [
-          "Each supported chain gives its exact name.",
+          "Each supported chain gives the hash of its exact name.",
           "Any other chain rejects."
         ]
       },

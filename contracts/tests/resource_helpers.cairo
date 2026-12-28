@@ -57,3 +57,14 @@ pub fn measure_lookup() {
     link(registry.contract_address, 'SN_MAIN', 1, A);
     assert(registry.get_starknet_address(eth(1)) == A, 'RESOURCE_LOOKUP');
 }
+/// Signing a link reads the nonce too, so this case seeds storage instead of linking.
+pub fn measure_nonce() {
+    let registry = setup();
+    let ethereum: felt252 = eth(1).into();
+    snforge_std::store(
+        registry.contract_address,
+        snforge_std::map_entry_address(selector!("nonces"), array![ethereum].span()),
+        array![7].span(),
+    );
+    assert(registry.get_nonce(eth(1)) == 7, 'RESOURCE_NONCE');
+}
