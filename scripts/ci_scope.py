@@ -9,10 +9,11 @@ import fnmatch
 import json
 import os
 from pathlib import Path
-
-from review_gate import changed_paths
+import re
+import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
+SHA = re.compile(r"[0-9a-f]{40}\Z")
 
 # Keep the Foundry suite and its evidence gates active when any input can alter
 # Cairo compilation, test execution, or the gate itself. Unrelated SDK/docs edits
@@ -32,6 +33,19 @@ CAIRO_VALIDATION_INPUTS = (
     "scripts/setup_reference.py",
     "scripts/reference/**",
 )
+
+
+def changed_paths(repo, base, head):
+    for value in (base, head):
+        if not SHA.fullmatch(value):
+            raise ValueError("Expected a full Git commit SHA")
+    # Missing history is a subprocess failure, never an empty diff.
+    result = subprocess.run(
+        ["git", "-C", str(repo), "diff", "--no-ext-diff", "--no-textconv",
+         "--no-renames", "--name-only", "-z", f"{base}...{head}", "--"],
+        check=True, capture_output=True,
+    )
+    return [value.decode("utf-8", errors="strict") for value in result.stdout.split(b"\0") if value]
 
 
 def needs_cairo_validation(paths):
